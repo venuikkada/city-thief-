@@ -101,6 +101,29 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   Hindu temple bells, police radio. A street-echo reverb, a little random pitch (no two shots the same) and
   left / right panning. The old made-in-code sounds still play until the files load. How the files were made: `tools/sfx/`
   (trim, clean, level, slice footsteps, seamless loops).
+- **v10.4: clear sound remix, Vikram says every task, bug sweep:**
+  - Measured the real game output (recorded in the browser) to find why the sound was not clear: the sound files
+    were low-bitrate MP3s (48-96 kbps: watery, muffled), the car engine recording was 70% rumble below 40 Hz
+    (phones cannot play it; it only muddied the mix), the rain recording was dull (nothing above 6 kHz), and the
+    passing-car hum was a low rumble.
+  - All 56 sounds rebuilt from the HQ recordings at clear quality (mono 128 kbps, stereo 160 kbps for the city,
+    birds, crickets, sea and rain beds), a new engine recording (real engine sound), a crisp light-rain
+    recording; mixer: a 38 Hz rumble cut and a limiter that only catches loud peaks (it used to squeeze the
+    whole mix), the old made-in-code city rumble removed, punchier gun thumps that phones can play.
+    Result: deep rumble down 20-37 dB, more clarity above 6 kHz, same loudness as before.
+  - Music: when the game stutters on a phone, the missed beats are skipped (they used to play all at once,
+    a burst of noise); the drone is softer and less buzzy; music and background go down while Vikram speaks.
+  - Vikram SAYS every new task in the player's language ("Step 3. ..." - the same words as the mission box),
+    the reminders too, and from the 2nd reminder on he also says HOW to do it. The HOW TO DO IT box no longer
+    pops up over the game (players found it annoying): the how-lines stay in the STEPS list.
+  - Bug sweep: every screen (menus, shop, settings, languages, controls editor), free roam (driving, map, pause,
+    police chase, weather, bombs) and all 76 missions started and stepped - no errors; marker probe on all 76
+    missions; two rare crashes hardened (mission 7 cutscene without Pappu, mission 12 without the police SUV), and a
+    mission's star rating can never block the result screen.
+  - Calmer, more beautiful screen on phones: the mission box title on one line, the short messages in the free
+    space between the map and the mission box (they were squeezed into 4 lines over the middle), the gun-kit
+    hint in the player's language and only for the first missions, no empty gun slots over the road while
+    driving, a little more soft light at night (people were black shapes).
 - **v10.3: HOW TO DO IT for every task, and a free world:**
   - Every new mission task opens a small "HOW TO DO IT" box under the mini-map: 2-3 short lines that say exactly
     how (for example rob: "Walk up from BEHIND them and tap ROB" / "If they face you, they see you and shout").

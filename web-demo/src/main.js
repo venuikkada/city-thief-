@@ -32,7 +32,7 @@ import { Cylinders, Bombs } from './stunts.js';
 import { Ambience } from './ambience.js';
 import { Voice } from './voice.js';
 import { LayoutEditor, applyLayout } from './layout.js';
-import { LANGS, setLang, getLang, t as tr, applyLanguage, howGuide } from './i18n.js';
+import { LANGS, setLang, getLang, t as tr, applyLanguage, howGuide, howLine } from './i18n.js';
 import { FreeWorld } from './freeworld.js';
 
 // Cinematic colour grade, done inside the normal tone mapping (no extra screen pass, cheap on phones):
@@ -658,7 +658,8 @@ class Game {
       + 'Guns lie around (yellow light): walk up and PICK UP. Walk into any shop, steal cars, drive to the beach. Want a chase? Pause > CALL THE COPS.');
     this.enterPlay();
     this.voice.pause(false);
-    this.hud.showHow(howGuide('free'), 12);
+    // v10.4: no box over the game - Vikram says where the next mission is (J on a PC shows the free-world help).
+    if (o) setTimeout(() => { if (!this.mission && this.mode === 'play') this.voice.hint(howGuide('free').lines[1]); }, 1800);
   }
 
   // v10.3: after a mission (or leaving one from the pause menu): keep exploring right here.
@@ -1044,7 +1045,12 @@ class Game {
     if (this.mission && !this.mission.kitDone && !P.inCar && this.mode === 'play' && P.controlsEnabled) {
       this.mission.kitDone = true;
       const bought = ['rifle', 'shotgun'].find((id) => this.save.weapons.includes(id));   // a gun from the SHOP always waits here
-      if (!P.slots[1] && !P.slots[2]) { this.loot.starter(P.x, P.z, bought); this.hud.toast('A gun lies next to you (yellow light) - walk up and PICK UP'); }
+      if (!P.slots[1] && !P.slots[2]) {
+        this.loot.starter(P.x, P.z, bought);
+        // v10.4: the hint only the first few times (it was on every mission), in the player's language.
+        this.save.kitTips = (this.save.kitTips || 0) + 1;
+        if (this.save.kitTips <= 3) { this.hud.toast(howLine('kitnear')); writeSave(this.save); }
+      }
     }
     if (input.pickupPressed && !P.inCar) {
       const pk = this.pickups.near(P.x, P.z);
@@ -1329,7 +1335,7 @@ $('btn-skip').addEventListener('click', () => { if (game.intro) game.intro.skip(
 const SITE_URL = 'https://worldly-mediumturquoise-anteater-68.hostingersite.com';
 const PLAY_URL = /^https?:$/.test(location.protocol) && !/appassets|localhost/.test(location.host) ? location.origin : SITE_URL;
 const waLink = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
-$('btn-feedback').href = waLink(`CITY THIEF feedback (v10.3)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
+$('btn-feedback').href = waLink(`CITY THIEF feedback (v10.4)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
 $('btn-share').href = waLink(`Play CITY THIEF - a free 3D Indian crime game by Venu Brushwood. 76 missions, police chases, walk into any shop. No download needed: ${PLAY_URL}`);
 
 // ---------- App: install, full screen, offline (v8) ----------

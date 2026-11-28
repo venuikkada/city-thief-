@@ -113,6 +113,8 @@ export class GameAudio {
       if (this.engGain) this.engGain.gain.value = 0;   // the made-in-code engine is not needed now
     }
     if (this.loop('siren') && this.siren) this.siren.disconnect();
+    // v10.4: the made-in-code city rumble is not needed under the real recordings (it was a muddy hum).
+    if (this.ambience && this.has('amb_city')) { this.ambience.gain.value = 0; this.ambience.disconnect(); }
     if (this.loop('heli') && this.heliGain) this.heliGain.disconnect();
     this.loop('screech');
   }
@@ -124,11 +126,14 @@ export class GameAudio {
     if (!AC) return;
     const ctx = this.ctx = new AC();
     this.master = ctx.createGain();
-    this.master.gain.value = 0.7;
-    // A soft limiter at the end: many sounds at once never crackle.
-    const lim = ctx.createDynamicsCompressor();
-    lim.threshold.value = -8; lim.knee.value = 6; lim.ratio.value = 10; lim.attack.value = 0.003; lim.release.value = 0.2;
-    this.master.connect(lim).connect(ctx.destination);
+    this.master.gain.value = 0.72;
+    // v10.4 clear sound: first cut the deep rumble that phone speakers cannot play (it only muddied the mix
+    // and made small speakers buzz), then a limiter that only catches loud peaks (it used to squeeze the
+    // whole mix all the time), so many sounds at once never crackle.
+    const hp = this.hpf = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 38; hp.Q.value = 0.7;
+    const lim = this.limiter = ctx.createDynamicsCompressor();
+    lim.threshold.value = -6; lim.knee.value = 3; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.15;
+    this.master.connect(hp).connect(lim).connect(ctx.destination);
 
     // City rumble: filtered noise.
     const len = ctx.sampleRate * 2;
@@ -204,7 +209,7 @@ export class GameAudio {
     if (!this.enabled || volume <= 0.01) return;
     const ctx = this.ctx, now = ctx.currentTime;
     const o = ctx.createOscillator(); o.type = 'sine';
-    o.frequency.setValueAtTime(freq, now); o.frequency.exponentialRampToValueAtTime(freq * 0.4, now + length);
+    o.frequency.setValueAtTime(freq, now); o.frequency.exponentialRampToValueAtTime(Math.max(45, freq * 0.55), now + length);
     const gn = ctx.createGain(); gn.gain.setValueAtTime(volume, now); gn.gain.exponentialRampToValueAtTime(0.001, now + length);
     o.connect(gn).connect(this.master); o.start(now); o.stop(now + length + 0.05);
   }
@@ -219,7 +224,7 @@ export class GameAudio {
       const v = this.play(name, { vol: (GUN_VOL[type] || 0.8) * (far ? 0.45 + volume * 0.5 : volume), lp: far ? 1600 + volume * 6000 : null, wet: far ? 0.45 : 0.22, vary: 0.05 });
       if (v) this.lastShot[name] = { v, t: now };
       if (far) this.play('gun_far', { vol: 0.55 * volume + 0.1, wet: 0.35, vary: 0.08 });
-      else this.thump(0.14 * volume * (type === 'smg' ? 0.6 : 1), type === 'shotgun' || type === 'sniper' ? 52 : 64, 0.12);   // a little more punch (felt in headphones)
+      else this.thump(0.14 * volume * (type === 'smg' ? 0.6 : 1), type === 'shotgun' || type === 'sniper' ? 62 : 78, 0.12);   // a little more punch (felt in headphones)
       this.duck(far ? 0.2 * volume + 0.05 : 0.45, far ? 0.5 : 0.9);
       return;
     }
@@ -279,7 +284,7 @@ export class GameAudio {
   engine(on) {
     if (!this.enabled) return;
     const e = this.loops.engine;
-    if (e) e.g.gain.setTargetAtTime(on ? 0.18 : 0, this.ctx.currentTime, 0.15);
+    if (e) e.g.gain.setTargetAtTime(on ? 0.135 : 0, this.ctx.currentTime, 0.15);
     else this.engGain.gain.setTargetAtTime(on ? 0.06 : 0, this.ctx.currentTime, 0.15);
     this.engineOn = on;
   }
@@ -290,7 +295,7 @@ export class GameAudio {
     const t = this.ctx.currentTime, e = this.loops.engine;
     if (e) {
       e.src.playbackRate.setTargetAtTime(0.62 + speed01 * 1.05 + throttle * 0.22, t, 0.12);
-      e.g.gain.setTargetAtTime(0.13 + throttle * 0.13 + speed01 * 0.08, t, 0.1);
+      e.g.gain.setTargetAtTime(0.1 + throttle * 0.1 + speed01 * 0.06, t, 0.1);
       if (this.engFilter2) this.engFilter2.frequency.setTargetAtTime(900 + speed01 * 2600 + throttle * 1500, t, 0.1);
       return;
     }
@@ -347,7 +352,7 @@ export class GameAudio {
   rain(level) {
     if (!this.enabled) return;
     const r = this.has('amb_rain') ? this.loop('amb_rain') : null;
-    if (r) { if (Math.abs((this.rainLevel ?? -1) - level) > 0.02) { this.rainLevel = level; r.g.gain.setTargetAtTime(level * 0.5, this.ctx.currentTime, 0.4); } return; }
+    if (r) { if (Math.abs((this.rainLevel ?? -1) - level) > 0.02) { this.rainLevel = level; r.g.gain.setTargetAtTime(level * 0.38, this.ctx.currentTime, 0.4); } return; }
     if (!this.rainGain) {
       const ctx = this.ctx, n = ctx.createBufferSource(); n.buffer = this.noiseBuf; n.loop = true;
       const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = 0.4;

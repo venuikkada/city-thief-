@@ -287,7 +287,8 @@ const TRULES = [
   [/^(crack|stay|hold on|load the|keep them off)|(stay|stand) (at|here|next|in)\b|copy her phone/, 'stay'], [/^wait/, 'wait'], [/^(free|save) |rescue|kidnap/, 'free'],
   [/^(protect|escort|defend|guard|hold the line)/, 'protect'], [/^(catch|tackle)|crawled out/, 'catch'], [/^(follow|tail|chase|keep up|stay with)/, 'follow'],
   [/^(take out|kill|wreck|take down|destroy|defeat|beat|finish|damage|ram|fight|break|blind|pick off|snipe|shoot|clear|out-shoot|ambush|gang cars|they saw you|he saw you|trap|get the sniper)|^stop (the (swat|arsonists|assistant)|neta's|.*car)|is (escaping|running)/, 'kill'],
-  [/^take the .+ from /, 'kill'], [/^steal a car|any car/, 'stealcar'], [/tap enter/, 'getback'], [/^walk up to /, 'talk'], [/^get( back)? to /, 'go'],
+  [/^take the .+ from /, 'kill'], [/^steal a car|any car/, 'stealcar'], [/^get back in|^back in the (car|van|truck)/, 'getback'],
+  [/^steal (the |a |an |his |her |their )?[\w' -]*\b(car|suv|van|truck|jeep|bike|bus|taxi|ambulance|boat|coupe|lorry|tempo)\b/, 'getin'],   // v10.4: was 'get back in' for any 'tap ENTER' [/^walk up to /, 'talk'], [/^get( back)? to /, 'go'],
   [/^(walk out|get out the way|walk away)/, 'calm'], [/^lie low/, 'lielow'], [/safehouse/, 'safe'], [/^go to the job|the job starts here/, 'gojob'],
   [/^buy |^collect .* at the market|at the market/, 'buy'], [/^get out( of)?\b/, 'getout'], [/^(get|jump|hop)( back)? (in|into)\b/, 'getin'],
   [/^(steal|grab|pick up|collect|snatch|open|take (the )?\w+'s file)|^walk to .* and take/, 'steal'],
@@ -326,6 +327,9 @@ export function localAct(n) { const i = ORDER.indexOf(lang), EN = ['', 'THE PLAN
 export const isNative = () => ORDER.indexOf(lang) >= 0;
 // A reminder as text ("అరె విక్రమ్, ఫోకస్! రవి: వెళ్ళి అతనితో మాట్లాడాలి.").
 export function remindText(text) { const i = ORDER.indexOf(lang); return i < 0 ? text : pickOf(REMIND[i]).replace('{s}', localTask(text)); }
+// v10.4: the task as Vikram SAYS it - the mission box sentence without counters ("· 2/4") and symbols.
+export function speakTask(text) { const t = localTask(text); return t ? String(t).split(' · ')[0].replace(/:\s*/g, ', ').trim() : ''; }
+export function remindSpeech(text) { const i = ORDER.indexOf(lang); return i < 0 ? text : pickOf(REMIND[i]).replace('{s}', speakTask(text)); }
 // ---------- v10.3: HOW to do each task (the help box) ----------
 // Short lines with the real button names; a guide = a few lines. [en, hi, te, ta, kn, ml, gu, mr, bn, or]
 const HOWP = {
@@ -381,6 +385,9 @@ Object.assign(HOWP, {
   startm: ['Stand in the orange circle and tap START MISSION (PC: Enter).', 'नारंगी घेरे में खड़े होकर START MISSION दबाओ (PC: Enter)।', 'ఆరెంజ్ వృత్తంలో నిలబడి START MISSION నొక్కు (PC: Enter).', 'ஆரஞ்சு வட்டத்துல நின்னு START MISSION அழுத்து (PC: Enter).', 'ಕಿತ್ತಳೆ ವೃತ್ತದಲ್ಲಿ ನಿಂತು START MISSION ಒತ್ತು (PC: Enter).', 'ഓറഞ്ച് വൃത്തത്തിൽ നിന്ന് START MISSION അമർത്ത് (PC: Enter).', 'નારંગી વર્તુળમાં ઊભા રહી START MISSION દબાવો (PC: Enter).', 'केशरी वर्तुळात उभं राहून START MISSION दाब (PC: Enter).', 'কমলা বৃত্তে দাঁড়িয়ে START MISSION চাপো (PC: Enter)।', 'କମଳା ବୃତ୍ତରେ ଠିଆ ହୋଇ START MISSION ଦବାଅ (PC: Enter)।'],
   copchase: ['Want a police chase? Pause and tap CALL THE COPS.', 'पुलिस का पीछा चाहिए? पॉज़ करके CALL THE COPS दबाओ।', 'పోలీస్ ఛేజ్ కావాలా? పాజ్ చేసి CALL THE COPS నొక్కు.', 'போலீஸ் சேஸ் வேணுமா? பாஸ் பண்ணி CALL THE COPS அழுத்து.', 'ಪೊಲೀಸ್ ಚೇಸ್ ಬೇಕಾ? ಪಾಸ್ ಮಾಡಿ CALL THE COPS ಒತ್ತು.', 'പോലീസ് ചേസ് വേണോ? പോസ് ചെയ്ത് CALL THE COPS അമർത്ത്.', 'પોલીસ ચેઝ જોઈએ? પોઝ કરી CALL THE COPS દબાવો.', 'पोलिसांचा पाठलाग हवाय? पॉज करून CALL THE COPS दाब.', 'পুলিশের তাড়া চাও? পজ করে CALL THE COPS চাপো।', 'ପୋଲିସ୍ ଚେଜ୍ ଦରକାର? ପଜ୍ କରି CALL THE COPS ଦବାଅ।'],
 });
+// v10.4: the gun-kit hint at a mission start, in the player's language.
+HOWP.kitnear = ['A gun lies next to you (yellow light): walk up and tap PICK UP.', 'पास में एक बंदूक पड़ी है (पीली रोशनी): पास जाकर PICK UP दबाओ।', 'పక్కనే ఒక తుపాకీ ఉంది (పసుపు వెలుగు): దగ్గరికి వెళ్ళి PICK UP నొక్కు.', 'பக்கத்துல ஒரு துப்பாக்கி இருக்கு (மஞ்சள் வெளிச்சம்): கிட்ட போய் PICK UP அழுத்து.', 'ಪಕ್ಕದಲ್ಲೇ ಒಂದು ಗನ್ ಇದೆ (ಹಳದಿ ಬೆಳಕು): ಹತ್ರ ಹೋಗಿ PICK UP ಒತ್ತು.', 'അടുത്ത് ഒരു തോക്ക് കിടപ്പുണ്ട് (മഞ്ഞ വെളിച്ചം): അടുത്ത് ചെന്ന് PICK UP അമർത്ത്.', 'પાસે એક બંદૂક પડી છે (પીળી લાઈટ): પાસે જઈને PICK UP દબાવો.', 'जवळच एक बंदूक पडलीय (पिवळा प्रकाश): जवळ जाऊन PICK UP दाब.', 'পাশেই একটা বন্দুক পড়ে আছে (হলুদ আলো): কাছে গিয়ে PICK UP চাপো।', 'ପାଖରେ ଗୋଟିଏ ବନ୍ଧୁକ ପଡ଼ିଛି (ହଳଦିଆ ଆଲୁଅ): ପାଖକୁ ଯାଇ PICK UP ଦବାଅ।'];
+export function howLine(key) { const i = ORDER.indexOf(lang) + 1, r = HOWP[key]; return r ? r[i] || r[0] : ''; }
 const FREE_TITLE = ['FREE WORLD', 'खुली दुनिया', 'ఫ్రీ వరల్డ్', 'ஃப்ரீ வேர்ல்ட்', 'ಫ್ರೀ ವರ್ಲ್ಡ್', 'ഫ്രീ വേൾഡ്', 'ખુલ્લી દુનિયા', 'मोकळं जग', 'খোলা দুনিয়া', 'ଖୋଲା ଦୁନିଆ'];
 const HOW_TITLE = ['HOW TO DO IT', 'कैसे करें', 'ఎలా చేయాలి', 'எப்படி பண்ணணும்', 'ಹೇಗೆ ಮಾಡ್ಬೇಕು', 'എങ്ങനെ ചെയ്യണം', 'કેવી રીતે કરવું', 'कसं करायचं', 'কীভাবে করবে', 'କେମିତି କରିବ'];
 // Each kind of task -> its lines.

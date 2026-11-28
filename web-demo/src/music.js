@@ -40,7 +40,7 @@ export class Music {
     this.sfx = ctx.createGain(); this.sfx.gain.value = 0.7; this.sfx.connect(A.master);
     // Drone: two soft saws (D + A) through a slow-moving filter.
     this.drone = ctx.createGain(); this.drone.gain.value = 0;
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520; f.Q.value = 2;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520; f.Q.value = 1.1;   // v10.4: less buzzy
     const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07;
     const lg = ctx.createGain(); lg.gain.value = 260; lfo.connect(lg).connect(f.frequency); lfo.start();
     for (const fr of [ROOT, ROOT * 1.5, ROOT * 2.003]) {
@@ -55,7 +55,13 @@ export class Music {
 
   // v9.9: just walking around the music stays soft in the background (like GTA / PUBG on foot);
   // missions, chases and fights play it full.
-  vol() { return this.enabled ? 0.55 * (this.level === 0 ? 0.5 : 1) : 0; }
+  vol() { return this.enabled ? 0.55 * (this.level === 0 ? 0.5 : 1) * (this.vd ? 0.4 : 1) : 0; }
+  // v10.4: softer while Vikram speaks, so his words are clear.
+  voiceDuck(on) {
+    if (!!on === !!this.vd) return;
+    this.vd = !!on;
+    if (this.out) this.out.gain.setTargetAtTime(this.vol(), this.ctx.currentTime, on ? 0.08 : 0.6);
+  }
   setEnabled(on) {
     this.enabled = on;
     if (this.out) this.out.gain.setTargetAtTime(this.vol(), this.ctx.currentTime, 0.2);
@@ -68,13 +74,19 @@ export class Music {
 
   applyLevel() {
     if (!this.started) return;
-    this.drone.gain.setTargetAtTime([0.05, 0.045, 0.03, 0.025][this.level], this.ctx.currentTime, 0.8);
+    this.drone.gain.setTargetAtTime([0.038, 0.034, 0.023, 0.019][this.level], this.ctx.currentTime, 0.8);
     this.out.gain.setTargetAtTime(this.vol(), this.ctx.currentTime, 1.2);
   }
 
   schedule() {
     const ctx = this.ctx;
     if (ctx.state !== 'running') return;
+    // v10.4: the game stuttered (a slow frame on a phone, the tab hidden): skip the missed beats instead of
+    // playing them all at once - that burst of drums and notes sounded like noise.
+    if (this.nextT < ctx.currentTime - 0.03) {
+      const dur = 60 / this.bpm / 4;
+      while (this.nextT < ctx.currentTime) { this.nextT += dur; this.step++; if (this.step % 16 === 0) this.bar++; }
+    }
     while (this.nextT < ctx.currentTime + 0.12) {
       if (this.step % 16 === 0 && this.want !== this.level) { this.level = this.want; this.applyLevel(); }
       this.play(this.step % 16, this.nextT);

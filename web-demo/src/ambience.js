@@ -129,9 +129,9 @@ export class Ambience {
       const w = this.where(c.x, c.z), k = Math.max(0, 1 - w.d / CAR_HEAR), sp = Math.min(1, c.speed / 14);
       const rate = (0.55 + 0.5 * sp) * (CAR_PITCH[c.type] || 1), tc = v.snap ? 0.005 : 0.15;
       v.l.src.playbackRate.setTargetAtTime(rate, now, tc);
-      v.lp.frequency.setTargetAtTime(450 + 1400 * k, now, tc);
+      v.lp.frequency.setTargetAtTime(700 + 2200 * k, now, tc);
       if (v.pan) v.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, w.pan * 0.85)), now, v.snap ? 0.005 : 0.1);
-      v.l.g.gain.setTargetAtTime(0.2 * k * k * (0.45 + 0.55 * sp), now, 0.15);
+      v.l.g.gain.setTargetAtTime(0.15 * k * k * (0.45 + 0.55 * sp), now, 0.15);
       v.snap = false;
     }
   }
@@ -195,13 +195,15 @@ export class Ambience {
     const P = g.player, menu = g.mode === 'menu' || g.mode === 'result';
     const px = menu ? g.camera.position.x : P.x, pz = menu ? g.camera.position.z : P.z;
     const night = g.atmo ? g.atmo.cur.night : 0, rain = g.atmo ? g.atmo.cur.rain : 0, inside = !!g.indoors && !menu;
-    const now = this.ctx.currentTime, T = (x, v) => x.gain.setTargetAtTime(v, now, 0.4);
+    // v10.4: a level only changes when it really changes (not 60 times a second on every sound).
+    const now = this.ctx.currentTime, T = (x, v) => { if (Math.abs((x._to ?? -1) - v) > 0.0008) { x._to = v; x.gain.setTargetAtTime(v, now, 0.4); } };
     // Muffle the street inside shops; the fan hums.
-    this.muffle.frequency.setTargetAtTime(inside ? 650 : 16000, now, 0.25);
+    if (this.wasInside !== inside) { this.wasInside = inside; this.muffle.frequency.setTargetAtTime(inside ? 650 : 16000, now, 0.25); }
     T(this.fan, inside ? 0.045 : 0);
     // Ducking: a gunshot / blast (audio.duck) or someone talking pushes the background down for a
     // moment - fast down, slowly back up.
-    const talk = g.voice && g.voice.enabled !== false && g.voice.speaking ? 0.4 : 0;
+    const talk = g.voice && g.voice.enabled !== false && g.voice.speaking ? 0.55 : 0;   // v10.4: his voice stays clear
+    if (g.music && g.music.voiceDuck) g.music.voiceDuck(talk > 0);
     const duck = 1 - Math.max(talk, A.duckLevel ? A.duckLevel(now) : 0);
     if (Math.abs(duck - this.duckK) > 0.002) { this.duckG.gain.setTargetAtTime(duck, now, duck < this.duckK ? 0.03 : 0.6); this.duckK = duck; }
     const seaK = Math.max(0, Math.min(1, (-205 - pz) / 25));
@@ -212,13 +214,12 @@ export class Ambience {
       let cars = 0;
       if (!menu) for (const c of g.cars) if (!c.inactive && !c.parked && Math.abs(c.x - px) < 60 && Math.abs(c.z - pz) < 60) cars++;
       const busy = Math.min(1, cars / 14);
-      if (S.city) T(S.city.g, (0.045 + 0.085 * busy) * (1 - night * 0.3) * (1 - seaK * 0.6) * (1 - rain * 0.5));
-      if (S.calm) T(S.calm.g, 0.065 * (1 - rain * 0.6));
-      if (S.birds) T(S.birds.g, night < 0.5 && rain < 0.3 ? 0.05 * (1 - busy * 0.5) : 0);
-      if (S.crickets) T(S.crickets.g, night > 0.5 && rain < 0.3 ? 0.09 : 0);
-      if (S.sea) T(S.sea.g, 0.3 * seaK);
+      if (S.city) T(S.city.g, (0.037 + 0.07 * busy) * (1 - night * 0.3) * (1 - seaK * 0.6) * (1 - rain * 0.5));
+      if (S.calm) T(S.calm.g, 0.062 * (1 - rain * 0.6));
+      if (S.birds) T(S.birds.g, night < 0.5 && rain < 0.3 ? 0.048 * (1 - busy * 0.5) : 0);
+      if (S.crickets) T(S.crickets.g, night > 0.5 && rain < 0.3 ? 0.082 : 0);
+      if (S.sea) T(S.sea.g, 0.27 * seaK);
       T(this.sea, 0); T(this.crick, 0);
-      if (A.ambience) A.ambience.gain.setTargetAtTime(inside ? 0.015 : 0.03, now, 0.4);   // the old rumble only fills in under it
       this.traffic(px, pz, !menu && !inside, now);
     } else {
       if (A.ambience) A.ambience.gain.setTargetAtTime(inside ? 0.07 : 0.16, now, 0.4);

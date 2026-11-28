@@ -296,7 +296,7 @@ function defuse(points, sec, text, o = {}) {
 function cutscene(o) {
   let finished = false;
   return {
-    start: (g, m) => { finished = false; g.cutscene({ ...o(g, m), onDone: () => { finished = true; } }); },
+    start: (g, m) => { finished = false; const c = o(g, m); if (!c) { finished = true; return; } g.cutscene({ ...c, onDone: () => { finished = true; } }); },   // v10.4: no one to film -> skip
     update: () => finished,
   };
 }
@@ -541,7 +541,8 @@ export const MISSIONS = [
         return !g.player.inCar && dist(p.x, p.z, g.player.x, g.player.z) < 2;
       }),
       cutscene((g, m) => {
-        const p = m.vars.pappu; p.state = 'idle'; p.calm = true;
+        const p = m.vars.pappu; if (!p) return null;   // v10.4: never crash if he is gone
+        p.state = 'idle'; p.calm = true;
         return { from: [p.x + 3, 1.8, p.z + 3], at: [p.x, 1.2, p.z], faces: [[p, g.player], [g.player, p]],
           lines: [['PAPPU', 'Don\'t shoot! It was Inspector RANA! He pays me to watch you!'], ['VIKRAM', 'Rana... the police boss himself.'], ['PAPPU', 'He wants the gold, Vikram. He always wants the gold.']] };
       }),
@@ -673,6 +674,7 @@ export const MISSIONS = [
       act((g, m) => { m.marker(null); g.dispatch.setStars(3); g.hud.toast('ALL UNITS: STOLEN POLICE VEHICLE!'); }),
       waitFor('Drive it to Ravi\'s garage. Keep it in one piece!', (g, m) => {
         const c = m.vars.car;
+        if (!c) { const d = g.driving.car; if (d && d.isPolice) m.vars.car = d; else m.objective('Get in a police SUV (walk up to it, tap ENTER)'); return false; }   // v10.4: never crash
         if (c.exploded || c.health < 35) { m.fail('The police SUV is too damaged'); return false; }
         g.hud.setProgress(`SUV HEALTH ${Math.round(c.health)}%`, c.health / 100, c.health > 60 ? '#7dff8a' : '#ff5a4d');
         m.marker(GARAGE.x, GARAGE.z, 6);
@@ -680,7 +682,7 @@ export const MISSIONS = [
       }),
       act((g, m) => { g.hud.hideProgress(); m.marker(null); g.dispatch.clear(false); g.hud.showBig('HIDDEN IN THE GARAGE', '#4dff66', 2); }),
     ],
-    rate: (g, m) => (m.vars.car.health > 80 ? 3 : m.vars.car.health > 55 ? 2 : 1),
+    rate: (g, m) => { const h = m.vars.car ? m.vars.car.health : 100; return h > 80 ? 3 : h > 55 ? 2 : 1; },
   },
   {
     id: 13, title: 'Chai Stall Rumble', brief: 'Kaali\'s leftover gang is coming for Ravi\'s chai stall. Defend it with Ravi!',
@@ -1208,7 +1210,8 @@ export class MissionRunner {
     if (!this.taskOpen && text && !this.done) {
       this.taskOpen = true; this.taskNo++; this.game.hud.setTask(this.stepChip());
       if (this.taskNo === 1) this.planShowT = 3.8;   // the whole plan, once the mission title card has gone
-      this.game.hud.showHow(this.stepInfo().how, 11);   // v10.3: HOW to do this task (the help box)
+      // v10.4: no help box popping up over the game (players found it annoying) - Vikram says the task, the
+      // STEPS list shows HOW, and he says how when the player looks stuck.
     }
     this.showSteps();
     // Vikram says what to do next - "Step 3. I have to ..." when a new step starts.
@@ -1335,7 +1338,7 @@ export class MissionRunner {
       if (this.timeLeft <= 0) { this.fail('Time is up'); return; }
     }
     if (this.def.watch && this.inJob) this.def.watch(g, this, dt);
-    if (this.planShowT > 0 && g.mode === 'play' && (this.planShowT -= dt) <= 0) { this.showSteps(); g.hud.toggleSteps(true, 9); }
+    if (this.planShowT > 0 && g.mode === 'play' && (this.planShowT -= dt) <= 0) { this.showSteps(); g.hud.toggleSteps(true, 6); }
     const st = this.steps[this.si];
     if (st && st.update(g, this, dt)) {
       // v10.2: a finished step takes its yellow marker with it (no marker left where nothing happens).
@@ -1355,7 +1358,8 @@ export class MissionRunner {
         const car = !P.inCar && /steal|get in|getaway|(car|suv|van|truck|jeep|auto|taxi|bus|boat|vehicle)\b/i.test(this.objectiveText)
           && g.cars.some((c) => !c.inactive && !c.wrecked && !c.exploded && Math.hypot(c.x - mk.x, c.z - mk.z) < 3.5);
         g.hud.toast(localTask(car ? 'Get in: walk up to the car and tap ENTER' : this.objectiveText));
-        g.hud.showHow(this.stepInfo().how, 9);   // and HOW to do it
+        const h = this.stepInfo().how;   // and Vikram says HOW to do it (v10.4: voice, not a box)
+        if (g.voice && h && h.lines && h.lines[0]) g.voice.hint(h.lines[0]);
       }
     } else if (this.atMarkT > 0) this.atMarkT = 0;
   }
@@ -1367,7 +1371,10 @@ export class MissionRunner {
     const g = this.game, d = this.def;
     g.hud.setSteps(null);
     if (d.acts && this.jobTime != null) this.elapsed = this.jobTime;   // stars are for how fast the JOB was done
-    let stars = d.rate ? d.rate(g, this) : (d.par && d.par[0] ? (this.elapsed <= d.par[0] ? 3 : this.elapsed <= d.par[1] ? 2 : 1) : 3);
+    const byTime = () => (d.par && d.par[0] ? (this.elapsed <= d.par[0] ? 3 : this.elapsed <= d.par[1] ? 2 : 1) : 3);
+    let stars;
+    try { stars = d.rate ? d.rate(g, this) : byTime(); } catch (e) { stars = byTime(); }   // v10.4: a rating can never block the result
+    if (!(stars >= 1)) stars = byTime();
     stars = Math.max(1, Math.min(3, stars));
     const bonuses = [['MISSION REWARD', d.reward], ['STARS BONUS', stars * 150]];
     if (this.timeLeft !== null) bonuses.push(['TIME BONUS', Math.round(this.timeLeft) * 4]);

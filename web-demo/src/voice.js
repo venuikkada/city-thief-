@@ -8,7 +8,7 @@
 //   - Meeting people: Vikram greets them, they answer in their own voice.
 // In the Android app the phone's own TTS engine is used through a small bridge (window.AndroidTTS).
 import { pick } from './util.js';
-import { getLang, langTag, sayObjective, sayReminder, sayGreeting, spoken, stepWord, localTask, remindText } from './i18n.js';
+import { getLang, langTag, sayObjective, sayReminder, sayGreeting, spoken, stepWord, localTask, remindText, speakTask, remindSpeech } from './i18n.js';
 
 // Who sounds how. sex: m / f, pitch and rate tweak the same voice so characters sound different.
 const CAST = {
@@ -241,21 +241,28 @@ export class Voice {
   // The objective changed: say it (once per new goal, not for counters like "3 / 8").
   // step: the number of a new mission step (0 = same step) - said first: "Step 3. Now I need to ...".
   objective(text, step = 0) {
-    const k = keyOf(text);
+    const k = keyOf(text) || String(text || '').toLowerCase().trim();
     this.idleT = 0;   // the text changed (a counter went up): that is progress
     if (step) this.pendingStep = step;
-    if (!k || k === this.lastObjKey) return;
+    if (!k || (k === this.lastObjKey && !step)) return;   // a NEW step is always said, even with the same words
     this.lastObjKey = k; this.idleT = 0; this.reminders = 0;
-    if (getLang() !== 'en') return;   // v10.1: other languages - the mission box shows it as text, no voice
+    // v10.4: in EVERY language Vikram says each new task (the same words as the mission box).
     this.pendingObj = text; this.objDelay = 0.9;
   }
   // The player tapped STEPS: say the current step again, at once.
   repeatObjective() {
     const m = this.game.mission;
     if (!m || m.done || !m.objectiveText) return;
-    if (getLang() !== 'en') { this.game.hud.toast(localTask(m.objectiveText)); return; }   // other languages: text only
+    if (getLang() !== 'en') this.game.hud.toast(localTask(m.objectiveText));
     if (!this.enabled) return;
     this.lastObjKey = ''; this.pendingObj = m.objectiveText; this.objDelay = 0; this.pendingStep = m.stepInfo ? m.stepInfo().n : 0;
+  }
+  // v10.4: a short spoken hint (how to do the task) when he looks stuck. Button names in capitals are
+  // read as words ("TAKEDOWN" -> "takedown"), not letter by letter.
+  hint(text, prio = 2) {
+    if (!this.enabled || !text || this.speaking) return false;
+    const t = String(text).replace(/\b[A-Z]{2,}\b/g, (w) => w.toLowerCase());
+    return this.say('VIKRAM', t, { prio, lang: getLang(), en: t });
   }
   // Some progress happened (kills, pickups...): no reminder needed for a while.
   progress() { this.idleT = 0; }
@@ -271,12 +278,17 @@ export class Voice {
     if (this.pendingObj) {
       this.objDelay -= dt;
       if (this.objDelay <= 0 && !g.hud.subQueue.length && g.hud.subT <= 0 && !this.speaking) {
-        const x = objectiveToSpeech(this.pendingObj), n = this.pendingStep || 0;
+        const raw = this.pendingObj, x = objectiveToSpeech(raw), n = this.pendingStep || 0;
         this.pendingObj = null; this.pendingStep = 0;
-        if (x && m && !m.done) {
+        if (m && !m.done) {
           // A new step: "Step 3." first, so the player hears the mission one step after another.
-          const en = n ? `Step ${n}. ${(n === 1 ? 'First, I have to {x}.' : pick(SAY_STEP)).replace('{x}', x)}` : pick(SAY_OBJ).replace('{x}', x);
-          this.say('VIKRAM', getLang() === 'en' ? en : (n ? stepWord(n) + ' ' : '') + sayObjective(x), { prio: 2, lang: getLang(), en });
+          if (getLang() === 'en') {
+            if (x) { const en = n ? `Step ${n}. ${(n === 1 ? 'First, I have to {x}.' : pick(SAY_STEP)).replace('{x}', x)}` : pick(SAY_OBJ).replace('{x}', x); this.say('VIKRAM', en, { prio: 2, lang: 'en', en }); }
+          } else {
+            // v10.4: other languages - the mission box sentence, spoken ("స్టెప్ 3. రవి, వెళ్ళి అతనితో మాట్లాడాలి.").
+            const s = speakTask(raw);
+            if (s) this.say('VIKRAM', (n ? stepWord(n) + ' ' : '') + s, { prio: 2, lang: getLang() });
+          }
           this.lastSpokeObj = g.time;
         }
       }
@@ -289,12 +301,13 @@ export class Voice {
     this.idleT += busy ? dt * 0.35 : dt;
     if (this.idleT > 24 + this.reminders * 12 && this.reminders < 3 && !g.hud.subQueue.length && g.hud.subT <= 0 && !this.speaking) {
       const x = objectiveToSpeech(m.objectiveText);
-      if (x) {
-        // v10.1: English - Vikram says it (and the text). Other languages - only text, in that language.
-        const en = pick(SAY_REMIND).replace('{x}', x);
-        if (getLang() === 'en') this.say('VIKRAM', en, { prio: 2, lang: 'en', en });
-        g.hud.toast(getLang() === 'en' ? m.objectiveText : remindText(m.objectiveText));
-      }
+      // v10.4: every language - Vikram says the reminder (and the text); from the 2nd reminder on he also
+      // says HOW to do it (the first line of the task's guide).
+      const how = this.reminders > 0 && m.stepInfo ? m.stepInfo().how : null;
+      const tip = how && how.lines && how.lines[0] ? ' ' + String(how.lines[0]).replace(/\b[A-Z]{2,}\b/g, (w) => w.toLowerCase()) : '';
+      if (getLang() === 'en') { if (x) { const en = pick(SAY_REMIND).replace('{x}', x) + tip; this.say('VIKRAM', en, { prio: 2, lang: 'en', en }); } }
+      else this.say('VIKRAM', remindSpeech(m.objectiveText) + tip, { prio: 2, lang: getLang() });
+      g.hud.toast(getLang() === 'en' ? m.objectiveText : remindText(m.objectiveText));
       this.idleT = 0; this.reminders++;
     }
   }

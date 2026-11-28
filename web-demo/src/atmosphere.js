@@ -13,7 +13,7 @@ const MODES = {
 };
 const C = (h) => new THREE.Color(h);
 const DAY = { fog: C(0xe3b48c), sun: C(0xffd2a1), hemiSky: C(0xffe4c4), hemiGround: C(0x4a4036) };
-const NIGHT = { fog: C(0x0b1222), sun: C(0x9fb4ff), hemiSky: C(0x5a6f9e), hemiGround: C(0x2a241c) };
+const NIGHT = { fog: C(0x0b1222), sun: C(0x9fb4ff), hemiSky: C(0x6a80b0), hemiGround: C(0x372f24) };   // v10.4: people no longer black shapes at night
 const STORM = { fog: C(0x1b2129) };
 
 function radialTexture(inner, outer) {
@@ -143,7 +143,7 @@ export class Atmosphere {
     g.renderer.toneMappingExposure = 0.9 + n * 0.32 - st * 0.08 + dark * 0.3 + this.flash * 0.5;
     g.sun.intensity = (2.6 - n * 1.95) * (1 - st * 0.45) + dark * 0.45;
     g.sun.color.copy(DAY.sun).lerp(NIGHT.sun, n);
-    g.hemi.intensity = 0.78 - n * 0.03 + dark * 0.4 + this.flash * 2.5;   // v9.7: brighter shade by day (streets were too dark)
+    g.hemi.intensity = 0.78 + n * 0.14 + dark * 0.3 + this.flash * 2.5;   // v9.7: brighter shade by day; v10.4: a little more soft light at night
     g.hemi.color.copy(DAY.hemiSky).lerp(NIGHT.hemiSky, n);
     g.hemi.groundColor.copy(DAY.hemiGround).lerp(NIGHT.hemiGround, n);
     const env = n > 0.5 ? this.nightEnv : this.dayEnv;
