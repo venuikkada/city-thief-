@@ -107,6 +107,7 @@ export function crowdFind(o) {
     label: o.text, how: 'crowd',
     start: (g, m) => {
       t = o.sec; found = false; checked = new Set();
+      m.vars.crowdTarget = o.target;   // (test hint: which one is right - nothing on screen uses it)
       m.vars.crowd = o.crowd.map(([x, z, yaw, gesture, rig, y], i) => {
         const p = new AmbientPerson(g, x, z, yaw, { rig: new CharacterRig(rig || pick(i % 2 ? CROWD_WOMEN : CROWD_MEN), { castShadow: false }), gesture: gesture || 'sit' });
         p.calm = true; p.noInteract = true; p.walkTo = null; p.invincible = true;
@@ -156,6 +157,7 @@ export function pickRight(o) {
       const [cx, cz] = o.at, gy = g.world.groundAt(cx, cz);
       // a long rack with the boxes in two rows
       addMesh(g, m, new THREE.BoxGeometry(o.n * 0.32 + 0.6, 0.9, 1.4).translate(0, 0.45, 0), cx, gy, cz, 0, new THREE.MeshStandardMaterial({ color: 0x6b4520, roughness: 0.9 }));
+      m.vars.itemRight = o.right;      // (test hint)
       m.vars.items = Array.from({ length: o.n }, (_, i) => {
         const x = cx - (o.n * 0.32) / 2 + 0.3 + (i % Math.ceil(o.n / 2)) * 0.64, z = cz + (i < o.n / 2 ? -0.35 : 0.35);
         addMesh(g, m, tiffinGeo(i === o.right), x, gy + 0.9, z, Math.random() * 6);
