@@ -370,12 +370,22 @@ export class GameAudio {
     this.thump(0.7 * volume, 42, 1.6);
   }
 
-  // Helicopter loudness 0..1.
+  // Helicopter loudness 0..1 (1 = right overhead).
+  // v10.5: it was far too loud (half volume even 110 m away, nonstop): now it fades fast with distance,
+  // is softer overall and dull when far (ambience.js routes it through the background bus, so it also goes
+  // down under gunshots and Vikram's voice, and is muffled inside shops).
   heli(level) {
     if (!this.enabled) return;
+    const k = Math.max(0, Math.min(1, level)), v = k * k * k, t = this.ctx.currentTime;
+    if (Math.abs((this.heliV ?? -1) - v) < 0.003) return;   // only when it really changes (it is called every frame)
+    this.heliV = v;
     const h = this.loops.heli;
-    if (h) { h.g.gain.setTargetAtTime(level * 0.7, this.ctx.currentTime, 0.3); return; }
-    this.heliGain.gain.setTargetAtTime(level * 0.9, this.ctx.currentTime, 0.3);
+    if (h) {
+      h.g.gain.setTargetAtTime(v * 0.22, t, 0.4);
+      if (this.heliLP) this.heliLP.frequency.setTargetAtTime(500 + 3500 * k * k, t, 0.4);
+      return;
+    }
+    this.heliGain.gain.setTargetAtTime(v * 0.4, t, 0.4);
   }
 
   // A car horn (Indian traffic!). volume 0..1. own = the player's car: it always answers the button.

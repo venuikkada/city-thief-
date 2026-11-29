@@ -93,6 +93,13 @@ export class Ambience {
     if (this.smp || !A.samplesReady) return this.smp;
     const L = (n) => A.loop(n, this.out);
     this.smp = { city: L('amb_city'), calm: L('amb_calm'), birds: L('amb_birds'), crickets: L('amb_crickets'), sea: L('amb_sea') };
+    // v10.5: the police helicopter goes through the background bus (ducked under shots and Vikram's voice,
+    // muffled inside shops), with its own low-pass (dull when far away).
+    const H = A.loops.heli;
+    if (H && !A.heliLP) {
+      A.heliLP = ctx.createBiquadFilter(); A.heliLP.type = 'lowpass'; A.heliLP.frequency.value = 900;
+      H.g.disconnect(); H.g.connect(A.heliLP).connect(this.out);
+    }
     this.carV = [];
     for (let k = 0; k < 2 && A.has('engine'); k++) {
       const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1200;

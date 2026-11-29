@@ -101,6 +101,9 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   Hindu temple bells, police radio. A street-echo reverb, a little random pitch (no two shots the same) and
   left / right panning. The old made-in-code sounds still play until the files load. How the files were made: `tools/sfx/`
   (trim, clean, level, slice footsteps, seamless loops).
+- **v10.5: the police helicopter no longer drowns everything:** it was half volume even 110 m away and nonstop
+  overhead. Now it fades fast with distance (silent beyond ~180 m), is softer overall (hovering 20 m away: 12 dB
+  quieter), sounds dull when far, goes down under gunshots and Vikram's voice, and is muffled inside shops.
 - **v10.4: clear sound remix, Vikram says every task, bug sweep:**
   - Measured the real game output (recorded in the browser) to find why the sound was not clear: the sound files
     were low-bitrate MP3s (48-96 kbps: watery, muffled), the car engine recording was 70% rumble below 40 Hz
