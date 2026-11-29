@@ -115,6 +115,18 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   out. Getting into a car that is already badly damaged: he says so at once. You cannot get into a burning car.
   Bug fix: "Follow him" (the tail set piece, missions 34, 39, 47) could never end when the car drove to a point
   off the road - it circled the block forever (mission 47 got stuck). He now drives to the nearest road point.
+- **v11.0: the new mission list:** all 76 story missions rewritten with new names, briefs and steps in three
+  acts (the plan, the job, the getaway) and one WOW moment each - rooftop runs through drying saris, a local
+  train roof (crouch under the bridges), an auto through a vegetable market, a ropeway boss fight, a drag race
+  against a plane, a tractor derby, a kite fight, a giant wheel, the Rath Yatra rope, a drawbridge jump, a clock
+  tower boss whose bell rings on every hit... Mission ids, chapters, money and saves stay the same (old saves
+  load). New: moving platforms (rooftops, train roof, decks, cable cars, gondolas), climb / jump-on / hold
+  steps with the mission's own action button, a tractor, a camel cart and an old government car. One "lose the
+  police" step per mission (stay out of sight for 10 seconds). Stars: 1 = finished, 2 = under the target time,
+  3 = under the target time with no failure (or the quiet route); best stars and best time on mission select.
+  A result card with SHARE ("Can you beat me?"), retry from the checkpoint of each act, and "Aaj ka Kaam": a
+  short daily job (chase, delivery, pickpocket or race) that changes with the date. "v11.0" and "Created by
+  Venu Brushwood" on the title screen. Race countdowns no longer roll the car backwards.
 - **v10.8: Vikram shouts what to do when the police corner him:** surrounded (3+ cops within 15 m, or a cop
   grabbed him): a big SURROUNDED! and, loud and at once in the player's language, "Surrounded! Run into any
   building, throw a bomb and fire!" (not again for 35 s). The police helicopter watching him (its spotlight on
