@@ -657,7 +657,7 @@ function tuneStep(o) {
 // Go to the job (arrive on foot: the job starts from there).
 // The road to the job is never quiet (amb): gang cars come after him (in a car), or men jump out of
 // an alley (on foot) - half way there, or at the site when it is close. The police must be lost too.
-function siteStep(site, label, amb, H) {
+function siteStep(site, label, amb, H, carOk = false) {
   let d0 = 0, sprung = false, cleared = true, steerT = 0, hid = false;
   const spring = (g, m) => {
     const P = g.player, T = g.dispatch.target;
@@ -702,10 +702,10 @@ function siteStep(site, label, amb, H) {
       }
       // v10.2: police on him (not just on their way): lose them first - the job marker hides meanwhile
       // (it never shows a yellow point where nothing happens).
-      if (g.dispatch.onYou) { if (!hid) { hid = true; m.marker(null); } m.objective('Police are on you! Lose them first: get out of the red circle on the map'); return false; }
+      if (g.dispatch.onYou) { if (!hid) { hid = true; m.marker(null); } m.objective('Police on your tail! Hide from them for 10 seconds, then go to the job'); return false; }
       if (hid) { hid = false; m.marker(site.x, site.z, 6); }
       const close = near(g, site.x, site.z, 9);
-      if (close && P.inCar) { m.objective('Get out of the car - the job starts here'); return false; }
+      if (close && P.inCar && !carOk) { m.objective('Get out of the car - the job starts here'); return false; }   // (v11: a driving job can start in the car)
       m.objective(`Go to the job: ${label}`);
       return close;
     },
@@ -715,23 +715,39 @@ function siteStep(site, label, amb, H) {
 
 // The police heard about the job.
 const HEAT_RADIO = ['All units, all units! Robbery reported in Navapur!', 'Control room here. Suspect Vikram seen. Catch him!', 'Every jeep to the scene. He must not escape!'];
+// v11: ONE "lose the police" step per mission - stay out of their sight for 10 seconds (a bar shows it).
+const LOSE_TEXT = 'Lose the police: stay out of sight for 10 seconds';
 function heatStep(base) {
+  let had = false;
   return {
-    kind: 'lose', label: 'Lose the police',
+    kind: 'lose', how: 'lose', label: LOSE_TEXT,
     start: (g, m) => {
-      const n = Math.max(base || 0, (m.vars.extra && m.vars.extra.heat) || 0);
-      if (g.dispatch.stars < n) { g.dispatch.setStars(n); g.say([['POLICE RADIO', pick(HEAT_RADIO)]]); }
-      m.objective('Lose the police (they raid buildings too - do not just hide!)');
+      const n = base || 0;
+      if (n > 0 && g.dispatch.stars < n) { g.dispatch.setStars(n); g.say([['POLICE RADIO', pick(HEAT_RADIO)]]); }
+      had = g.dispatch.stars > 0;
+      m.objective(LOSE_TEXT);
       m.music = 2;
+      // v11: Dadi remembers (mission 29) - if you gave her purse back, she hides you in her house.
+      m.vars.dadiHouse = had && m.def.id > 29 && g.save.choices && g.save.choices.purse === 'return' ? { x: 104.5, z: -104 } : null;
+      if (m.vars.dadiHouse) g.hud.toast('TIP: Dadi owes you one - run into her house in the East Bazaar (blue pin) and she hides you');
     },
     update: (g, m) => {
       const D = g.dispatch;
-      if (D.stars === 0) { m.music = 1; g.hud.showBig('HEAT IS OFF', '#4dff66', 1.6); return true; }
-      // v10: they need 2 minutes to get there - get ready (or lose them early with a new SIM / shirt).
-      if (D.responding) { const t = Math.ceil(D.respondT); m.objective(`Get away before the police come (${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}): get out of the red circle on the map`); }
-      else m.objective('Lose the police (they raid buildings too - do not just hide!)');
+      if (D.stars === 0) { m.music = 1; g.hud.hideProgress(); if (had) g.hud.showBig('HEAT IS OFF', '#4dff66', 1.6); g.pins = []; return true; }
+      had = true;
+      const dh = m.vars.dadiHouse;
+      if (dh) {
+        g.pins = [{ x: dh.x, z: dh.z, color: '#5ab4ff' }];
+        const P = g.player;
+        if (!P.inCar && dist(P.x, P.z, dh.x, dh.z) < 2.6) { D.clear(true); g.pins = []; g.say([['DADI', 'Andar aao beta, jaldi! ... Officer, nobody came here. Go away!']]); g.hud.showBig('DADI HID YOU!', '#5ab4ff', 1.8); return false; }
+      }
+      if (D.sinceSeen >= 10) { D.clear(true); return false; }
+      const t = Math.min(10, D.sinceSeen), seen = D.sinceSeen < 0.6 && !D.responding;
+      g.hud.setProgress(seen ? 'THEY SEE YOU! Break their line of sight' : `OUT OF SIGHT ${Math.floor(t)} / 10 s`, t / 10, seen ? '#ff5a4d' : '#7dff8a');
+      m.objective(LOSE_TEXT);
       return false;
     },
+    end: (g) => g.hud.hideProgress(),
   };
 }
 
@@ -744,10 +760,7 @@ function stashStep(A, H, id) {
     kind: 'stash', label: A.loot && A.loot !== 'nothing' ? `Take ${A.loot} to the safehouse and meet ${title(A.end[0])}` : `Lie low at the safehouse with ${title(A.end[0])}`,
     start: (g, m) => {
       phase = 0; backupDone = false; A = A0;
-      const X = m.vars.extra || {};
-      if (id <= 5) A = { ...A, twist: null };   // v10.6: easy missions - no trap at the safehouse
-      else if (!A.twist) A = { ...A, twist: id % 2 ? 'gangcars' : 'ambush' };   // v9.5: every safehouse run has a fight
-      m.vars.needBackup = !!X.backup;
+      m.vars.needBackup = false;   // v11: no extra trap unless the mission's story has one (A.twist)
       const P = g.player;
       const keys = A.stash.concat(['garage', 'hideout', 'chai', 'press', 'promenade']);
       const cand = keys.map((k) => spot(g, k));
@@ -797,7 +810,7 @@ function stashStep(A, H, id) {
           m.objective(`The safehouse is burned! Go to ${b.label}`);
           return false;
         }
-        if (phase === 0 && g.dispatch.onYou && dist(P.x, P.z, s.x, s.z) < 40) { m.marker(null); m.objective(`Lose the police first - do not lead them to ${title(who)}! Get out of the red circle on the map`); return false; }
+        if (phase === 0 && g.dispatch.onYou && dist(P.x, P.z, s.x, s.z) < 40) { m.marker(null); m.objective(`Police on your tail! Do not lead them to ${title(who)} - hide from them for 10 seconds first`); return false; }
         if (phase === 0 && dist(P.x, P.z, r.x, r.z) < 3.2 && !P.inCar) phase = 2;
         else if (phase === 0) {
           const dr = dist(P.x, P.z, r.x, r.z);
@@ -851,7 +864,6 @@ function actStep(n, def) {
       }
       if (n === 3) {
         m.timeLeft = null; m.holdStars = false; m.jobTime = m.elapsed;
-        m.vars.extra = getawayExtras(m);
         g.say([['VIKRAM', pick(['Done! Now get out of here.', 'Job done. Now the hard part: getting away.', 'Shabash, Vikram. Now disappear.'])]]);
       }
     },
@@ -859,20 +871,23 @@ function actStep(n, def) {
   };
 }
 
-// Back at a checkpoint: put Vikram where the act started.
+// Back at a checkpoint: put Vikram where the act started (v11: a mission can say where - A.at2 / A.at3).
 function restoreStep(def, n) {
   return {
     kind: 'act',
     start: (g, m) => {
+      const A = def.acts || ACTS[def.id] || {};
       const cp = g.checkpoint && g.checkpoint.id === def.id ? g.checkpoint : null;
-      const S = SITES[def.id] || [6.6, 19.5];
-      const x = n === 3 && cp ? cp.x : S[0], z = n === 3 && cp ? cp.z : S[1];
-      const p = free(g, x, z);
-      g.placePlayer(p.x, p.z, cp ? cp.yaw : 0);
+      const S = A.siteXZ || SITES[def.id] || [6.6, 19.5];
+      const at = n === 2 ? A.at2 : A.at3;
+      let x = n === 3 && cp ? cp.x : S[0], z = n === 3 && cp ? cp.z : S[1], yaw = cp ? cp.yaw : 0;
+      if (at) { x = at[0]; z = at[1]; yaw = at[2] ?? yaw; }
+      const p = at && at[3] ? { x, z } : free(g, x, z);   // (at[3] = exact spot, e.g. up on a rooftop)
+      g.placePlayer(p.x, p.z, yaw);
+      if (at && at[3]) { g.player.y = at[3]; g.player.vy = 0; }
       g.player.giveWeapon('smg', 150);
-      const A = ACTS[def.id];
-      for (const pr of A.prep) if (pr.t === 'gear') giveGear(g, pr.give);
-      if (n === 3 && cp && cp.inCar && cp.carType && !['bus', 'boat'].includes(cp.carType)) {
+      for (const pr of A.prep || []) if (pr.t === 'gear') giveGear(g, pr.give);
+      if (n === 3 && cp && cp.inCar && cp.carType && !['bus', 'boat'].includes(cp.carType) && !at) {
         const c = g.spawnParkedCar(cp.carType, cp.carColor ?? 0x1d1e22, p.x + 3, p.z, cp.yaw || 0);
         c.missionCar = true; m.track(c);
       }
@@ -881,69 +896,60 @@ function restoreStep(def, n) {
   };
 }
 
-// Too fast? The getaway gets harder so that every mission lasts at least ~5 minutes:
-// more police stars, men waiting at the safehouse, or the safehouse is burned (go to a backup one).
-function getawayExtras(m) {
-  if (m.easy) return { heat: 0, ambush: false, backup: false };   // v10.6: easy missions stay easy
-  const left = 300 - m.totalElapsed;
-  return { heat: left > 0 ? 2 : 0, ambush: left > 100, backup: left > 170 };
-}
-
 // ---------- Build the mission: plan + job + getaway ----------
+// v11 (lean): ACT 1 = meet the contact (if the story has one) + only the preparation the job really uses
+// + go to the job. ACT 2 = the job and its WOW moment. ACT 3 = ONE "lose the police" step + the safehouse.
+// No automatic filler any more: no goons at every meeting, no market shopping that is never used, no GPS
+// trackers / courier chases, no extra ambush on every road and at every safehouse.
 function buildSteps(def, A, core, m, H) {
   const from = m.fromAct || 1;
-  const S = SITES[def.id] || [6.6, 19.5];
+  const S = A.siteXZ || SITES[def.id] || [6.6, 19.5];
   const site = { x: S[0], z: S[1] };
   const out = [];
-  const who = A.meet[1];
-  // v10.6: missions 1-5 are EASY (new players learn the game there): about 5-10 minutes each - a calm meeting,
-  // one short preparation, no extra fights on the way, at most 1 police star after the job, a near safehouse.
-  const easy = def.id <= 5;
+  const coreSteps = core(m);
+  const coreLose = coreSteps.some((st) => st && (st.kind === 'lose' || st.how === 'lose'));
   if (from <= 1) {
-    const [at, , rig, lines, vik] = A.meet;
     out.push(actStep(1, def));
-    // Vikram's place, next to the chai stall - or (v10.3 free world) right where he started the mission in the city.
-    out.push({ kind: 'act', start: (g, m) => { const h = m.here; if (h) g.placePlayer(h.x, h.z, h.yaw); else g.placePlayer(6.6, 19.5, -PI / 2); }, update: () => true });
-    // v9.5: EVERY mission starts with goons at the meeting (more of them in later chapters).
-    const trouble = easy ? (def.id <= 2 ? 0 : 1) : 2 + (def.id > 30 ? 1 : 0) + (def.id > 60 ? 1 : 0);   // easy: none / one goon to practise on
-    out.push(meetStep({ at, who, rig, trouble, lines: [['VIKRAM', `${who.includes('DADI') ? 'Namaste Dadi.' : who === 'RAVI' ? 'Ravi bhai!' : 'Namaste.'}`], ...lines.map((l) => [who, l]), ['VIKRAM', vik]] }));
-    // The mission's own preparation, then its set piece (a stolen car is always driven to the job last).
+    // Where he starts: the mission's own spot, the orange M he walked into (free world), or the chai stall street.
+    out.push({ kind: 'act', start: (g, m) => { const h = m.here; if (A.startAt) { g.placePlayer(A.startAt[0], A.startAt[1], A.startAt[2] ?? 0); if (A.startAt[3]) g.player.y = A.startAt[3]; } else if (h) g.placePlayer(h.x, h.z, h.yaw); else g.placePlayer(6.6, 19.5, -PI / 2); }, update: () => true });
+    if (A.meet) {
+      const [at, who, rig, lines, vik] = A.meet;
+      out.push(meetStep({ at, who, rig, trouble: A.trouble || 0, lines: [['VIKRAM', `${who.includes('DADI') ? 'Namaste Dadi.' : who === 'RAVI' ? 'Ravi bhai!' : 'Namaste.'}`], ...lines.map((l) => [who, l]), ['VIKRAM', vik]] }));
+    }
+    if (A.plan) out.push(...A.plan(m));   // missions that start in the action (1-3) bring their own act 1
     const U = { free, freeOffRoad, ring, onRoad, H };
-    const sp = easy ? null : setPieceStep(def.id, site, U);
-    const preps = [...A.prep.filter((p) => p.t !== 'ride'), ...(sp ? [{ t: 'set' }] : []), ...A.prep.filter((p) => p.t === 'ride')]
-      .map((p) => (easy && p.n > 1 && !(def.id === 3 && p.t === 'lookouts') ? { ...p, n: p.n - 1 } : p));   // easy: 2 bags / 2 photos (mission 3 keeps its 2 lookouts: it was too short)
+    const preps = [...(A.prep || []).filter((p) => p.t !== 'ride'), ...(A.sp ? [{ t: 'set' }] : []), ...(A.prep || []).filter((p) => p.t === 'ride')];
     for (const p of preps) {
-      if (p.t === 'set') out.push(sp);
+      if (p.t === 'set') { const sp = setPieceStep(def.id, site, U, A.sp); if (sp) out.push(sp); }
       else if (p.t === 'gear') out.push(gearStep(p, A));
       else if (p.t === 'scout') out.push(scoutStep(p, site, H));
       else if (p.t === 'lookouts') out.push(lookoutStep(p, site));
       else if (p.t === 'cash') out.push(cashStep(p));
       else if (p.t === 'snitch') out.push(snitchStep(p));
       else if (p.t === 'ride') out.push(rideStep(p, site, A.site));
-      else if (p.t === 'crew' && p.who === who) out.push({ kind: 'act', start: (g, m) => joinCrew(g, m.vars.contact, who), update: () => true });
-      else if (p.t === 'crew') out.push(crewStep({ at: p.at || A.meet[0], who: p.who, rig: p.rig }));
+      else if (p.t === 'crew' && A.meet && p.who === A.meet[1]) out.push({ kind: 'act', start: (g, m) => joinCrew(g, m.vars.contact, p.who), update: () => true });
+      else if (p.t === 'crew') out.push(crewStep({ at: p.at || (A.meet ? A.meet[0] : 'chai'), who: p.who, rig: p.rig }));
       else if (p.t === 'intel') out.push(intelStep(p, H));
       else if (p.t === 'tune') out.push(tuneStep(p));
       else if (p.t === 'bribe') out.push(meetStep({ at: p.at || null, who: p.who, rig: p.rig, price: p.price, name: 'bribe', text: p.price ? `Pay ${title(p.who)} ₹${p.price} for information` : `Talk to ${title(p.who)}`,
         lines: [['VIKRAM', p.price ? `Here, ${p.price} rupees. Talk.` : 'Quick, tell me.'], [p.who, p.line]] }));
+      else if (p.t === 'steps' && p.steps) out.push(...p.steps(m));   // a mission's own preparation steps
     }
-    // v9.5: an ambush on the road to the job - unless the set piece was already a big fight (v9.7: variety).
-    const amb = easy || ['hold', 'arms', 'rescue'].includes(setPieceKind(def.id)) ? null : { cars: def.id > 30 ? 2 : 1, thugs: 2 + (def.id > 50 ? 1 : 0) };
-    out.push(siteStep(site, A.site, amb, H));
+    if (!A.noSite) out.push(siteStep(site, A.site, A.amb || null, H, !!A.siteCar));
   }
   if (from === 2) out.push(restoreStep(def, 2));
-  if (from <= 2) { out.push(actStep(2, def)); out.push(...core(m)); }
+  if (from <= 2) { out.push(actStep(2, def)); out.push(...coreSteps); }
   if (from === 3) out.push(restoreStep(def, 3));
   out.push(actStep(3, def));
-  out.push(heatStep(easy ? Math.min(1, A.heat) : A.heat));
-  out.push(stashStep(A, H, def.id));
+  if (!coreLose && (A.heat || 0) > 0) out.push(heatStep(A.heat));
+  if (!A.noStash) out.push(stashStep(A, H, def.id));
   return out;
 }
 
 // v10.3 free world: where a story mission starts in the city - an orange M a short walk from the first meeting.
 export function missionSpot(g, id) {
   const A = ACTS[id];
-  const s = (A && SPOTS[A.meet[0]]) || SPOTS.chai;
+  const s = (A && A.meet && SPOTS[A.meet[0]]) || (A && A.spot && SPOTS[A.spot]) || SPOTS.chai;
   let p = null;
   for (const r of [14, 11, 17, 8, 20]) {
     for (let k = 0; k < 12 && !p; k++) {
@@ -953,7 +959,7 @@ export function missionSpot(g, id) {
     if (p) break;
   }
   if (!p) p = freeOffRoad(g, s[0], s[1]);
-  return { x: p.x, z: p.z, label: s[2], who: A ? title(A.meet[1]) : '' };
+  return { x: p.x, z: p.z, label: s[2], who: A && A.meet ? title(A.meet[1]) : '' };
 }
 
 // Turn every mission into a three-act mission.

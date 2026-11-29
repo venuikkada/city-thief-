@@ -16,8 +16,9 @@ import { GameAudio } from './audio.js';
 import { loadCharacters, loadMoreCrowd, setCharacterQuality, CharacterRig } from './characters.js';
 import { Effects } from './weapons.js';
 import { Driving } from './driving.js';
+import { Platforms } from './platforms.js';
 import { buildStreetLife, buildWarehouse, Pickups, SpotLife, AmbientPerson } from './ambient.js';
-import { MISSIONS, CHAPTERS, MissionRunner, loadSave, writeSave, missionCar } from './missions.js';
+import { MISSIONS, CHAPTERS, MissionRunner, loadSave, writeSave, missionCar, targetOf, clockOf } from './missions.js';
 import { Director } from './director.js';
 import { Music } from './music.js';
 import { Rewards, RANKS, SHOP, DAILY, rankOf, rankProgress } from './rewards.js';
@@ -153,6 +154,7 @@ class Game {
     this.wheels = new WheelSystem(this);
     this.pickups = new Pickups(this);
     this.driving = new Driving(this);
+    this.platforms = new Platforms(this);   // v11: rooftops, train roof, cable cars... (mission props)
     this.player = new Player(this, START.x, START.z, START.yaw);
     this.camera3p = new ThirdPersonCamera(this, this.camera);
     this.camera3p.snapBehind();
@@ -538,17 +540,30 @@ class Game {
   }
 
   setMarker(m) {
-    if (m && this.marker && this.marker.x === m.x && this.marker.z === m.z && this.marker.r === m.r) return;
+    if (m && this.marker && this.marker.x === m.x && this.marker.z === m.z && this.marker.r === m.r && this.marker.y === m.y) return;
     this.marker = m;
     this.markerMesh.visible = !!m;
     if (m) {
-      this.markerMesh.position.set(m.x, this.world.groundAt(m.x, m.z), m.z);
+      this.markerMesh.position.set(m.x, m.y ?? this.world.groundAt(m.x, m.z), m.z);   // (v11: m.y = up on a roof / deck)
       const r = m.moving ? Math.max(1.5, m.r) : m.r;
       this.markerMesh.scale.set(r, m.moving ? 0.25 : 1, r);
     }
   }
 
   say(lines) { this.hud.say(lines); }
+
+  // v11: the mission's own button. o = { label, icon?, onPress?(g), pulse? } (held state: this.special.held), or null.
+  setSpecial(o) {
+    this.special = o || null;
+    const b = document.getElementById('btn-special');
+    if (!b) return;
+    b.classList.toggle('hidden', !o);
+    b.classList.remove('held'); this.specialHeldShown = false;
+    if (!o) return;
+    document.getElementById('special-label').textContent = o.label || 'ACTION';
+    document.getElementById('special-ic').innerHTML = o.icon || '&#9733;';
+    b.classList.toggle('pulse', !!o.pulse);
+  }
 
   // ---------- Resetting the city between missions ----------
   // keep (v10.3 KEEP EXPLORING): Vikram stays where he is, in his car, with his guns.
@@ -574,6 +589,7 @@ class Game {
     document.getElementById('letterbox').classList.add('hidden');
     document.getElementById('flashback').classList.add('hidden');
     if (this.mission) { this.mission.cleanup(); this.mission = null; }
+    this.platforms.clear(); P.plat = null;   // v11: mission platforms go with the mission
     this.endScreen(null);
     if (P.inCar && !myCar) this.driving.exit(true);
     this.dispatch.clear(false);
@@ -752,9 +768,12 @@ class Game {
     this.save.coins += total;
     this.save.stars[def.id] = Math.max(this.save.stars[def.id] || 0, res.stars);
     this.save.unlocked = Math.max(this.save.unlocked, def.id + 1);
-    const best = this.save.best[def.id];
-    const took = this.mission.totalElapsed || this.mission.elapsed;
-    if (!best || took < best) this.save.best[def.id] = Math.round(took);
+    // v11: the best time counts only a whole run (not one restarted from a checkpoint).
+    const best = this.save.best[def.id], R = this.mission.result || {};
+    const took = Math.round(R.time || this.mission.totalElapsed || this.mission.elapsed);
+    const newBest = R.fresh !== false && (!best || took < best);
+    if (newBest) this.save.best[def.id] = took;
+    res = { ...res, time: took, target: R.target || targetOf(def), best: this.save.best[def.id] || null, newBest: newBest && !!best, firstTime: !best, clean: R.clean };
     this.rewards.addXP(res.xp);
     writeSave(this.save);
     const text = res.chapterEnd ? `CHAPTER ${res.chapterEnd} COMPLETE! ${def.next}` : def.next;
@@ -783,6 +802,15 @@ class Game {
     t.classList.toggle('fail', !passed);
     [...document.getElementById('result-stars').children].forEach((el, i) => el.classList.toggle('on', i < stars));
     document.getElementById('result-text').textContent = text;
+    // v11: the result card - mission name, time against the target, best time, and SHARE ("Can you beat me?").
+    document.getElementById('result-name').textContent = def ? `MISSION ${def.id} · ${def.title}` : '';
+    const tEl = document.getElementById('result-time');
+    if (passed && res && res.time != null) {
+      const why = stars >= 3 ? '' : stars === 2 ? (res.clean === false ? 'Finish with no retry or mistakes for 3 stars' : '') : `Beat ${clockOf(res.target)} for 2 stars`;
+      tEl.innerHTML = `TIME ${clockOf(res.time)} <span class="tgt">· TARGET ${clockOf(res.target)}</span>${res.newBest ? '<span class="newbest">NEW BEST!</span>' : res.best && !res.firstTime ? ` <span class="tgt">· BEST ${clockOf(res.best)}</span>` : ''}${why ? `<span class="why">${why}</span>` : ''}`;
+    } else tEl.textContent = '';
+    this.lastShare = passed && res ? { id: def.id, title: def.title, time: res.time, stars } : null;
+    document.getElementById('result-share').classList.toggle('hidden', !this.lastShare);
     animateResult(this, passed, stars, res);
     const next = document.getElementById('btn-next');
     next.classList.toggle('hidden', !passed || !MISSIONS.find((m) => m.id === def.id + 1));
@@ -791,7 +819,7 @@ class Game {
     const cp = this.checkpoint, cpBtn = document.getElementById('btn-retry-cp');
     const useCp = !passed && cp && cp.id === def.id && cp.act >= 2;
     cpBtn.classList.toggle('hidden', !useCp);
-    if (useCp) cpBtn.textContent = `RETRY FROM ACT ${cp.act} (CHECKPOINT)`;
+    if (useCp) cpBtn.textContent = `RETRY FROM CHECKPOINT (ACT ${cp.act})`;
     this.showScreen('result-screen');
   }
 
@@ -1036,6 +1064,14 @@ class Game {
     }
 
     const input = this.controls.poll();
+    // v11: the mission's own action button (FLASH, SPRAY, JUMP...). Q works as it while it shows.
+    if (this.special) {
+      const sp = this.special, pressed = input.specialPressed || input.switchPressed;
+      input.switchPressed = false;
+      sp.held = !!input.special; sp.pressed = pressed;
+      if (this.specialHeldShown !== sp.held) { this.specialHeldShown = sp.held; document.getElementById('btn-special').classList.toggle('held', sp.held); }
+      if (pressed && sp.onPress && !P.dead) { try { sp.onPress(this); } catch (e) { /* a button can never break the game */ } }
+    }
     if (input.enterPressed && !P.dead) {
       if (P.inCar) this.driving.exit();
       else { const car = this.driving.nearestCar(P.x, P.z); if (car) this.driving.enter(car); }
@@ -1108,6 +1144,7 @@ class Game {
     if (input.camPressed && P.inCar) this.carCamFar = !this.carCamFar;
 
     this.simulate(dt);
+    this.platforms.update(dt);   // v11: moving platforms first - Vikram rides along on them
     if (P.inCar) this.driving.update(dt, input);
     P.update(dt, input, this.camera3p.yaw);
     this.camera3p.update(dt, input.look);
@@ -1193,11 +1230,11 @@ function renderMissionList() {
     if (ch.soon) continue;
     for (const m of MISSIONS.filter((x) => x.id >= ch.from && x.id <= ch.to)) {
       const locked = m.id >= 21 ? !(m.id === ch.from || (game.save.stars[m.id - 1] || 0) > 0) : m.id > game.save.unlocked;
-      const st = game.save.stars[m.id] || 0;
+      const st = game.save.stars[m.id] || 0, best = game.save.best[m.id];
       const card = document.createElement('div');
       card.className = 'mcard' + (locked ? ' locked' : '');
       card.innerHTML = `<div class="num">${m.id}</div><div><div class="t">${m.title}${locked ? ' &#128274;' : ''}${m.id <= 5 ? ' <span class="easy">EASY · 5-10 MIN</span>' : ''}</div><div class="d">${locked ? 'Finish the mission before to unlock.' : m.brief}</div></div>
-        <div class="s">${[0, 1, 2].map((i) => `<span class="${i < st ? '' : 'off'}">&#9733;</span>`).join('')}<div class="cash">&#8377;${m.reward.toLocaleString('en-IN')}</div></div>`;
+        <div class="s">${[0, 1, 2].map((i) => `<span class="${i < st ? '' : 'off'}">&#9733;</span>`).join('')}${best ? `<span class="best">BEST ${clockOf(best)}</span>` : ''}<div class="cash">&#8377;${m.reward.toLocaleString('en-IN')}</div></div>`;
       if (!locked) card.addEventListener('click', () => game.startMission(m.id));
       list.appendChild(card);
     }
@@ -1364,7 +1401,7 @@ for (const b of document.querySelectorAll('[data-back]')) {
 }
 $('btn-pause').addEventListener('pointerdown', (e) => { e.stopPropagation(); game.pause(); });
 document.addEventListener('keydown', (e) => {
-  if (game.choiceHook && (e.key === '1' || e.key === '2')) game.choiceHook(e.key === '1' ? 'a' : 'b');
+  if (game.choiceHook && (e.key === '1' || e.key === '2' || e.key === '3')) game.choiceHook(e.key === '1' ? 'a' : e.key === '2' ? 'b' : 'c');
   if (e.key === 'Escape' && game.mode === 'play' && !document.pointerLockElement) game.pause();
   if (game.mode === 'map' && (e.key === 'Escape' || e.key.toLowerCase() === 'm')) game.closeMap();
 });
@@ -1389,13 +1426,27 @@ $('btn-next').addEventListener('click', () => game.startMission(game.lastDef.id 
 $('btn-retry').addEventListener('click', () => game.startMission(game.lastDef.id));
 $('btn-retry-cp').addEventListener('click', () => { const cp = game.checkpoint; game.startMission(game.lastDef.id, { fromAct: cp && cp.id === game.lastDef.id ? cp.act : 1 }); });
 $('btn-result-menu').addEventListener('click', () => game.goMenu());
+// v11: SHARE the result - "Can you beat me? Play City Thief" - with the phone's share sheet, else WhatsApp.
+$('btn-share-result').addEventListener('click', () => shareResult());
+function shareResult() {
+  const r = game.lastShare;
+  if (!r) return;
+  const stars = '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
+  const text = `CITY THIEF · Mission ${r.id}: ${r.title}\n⏱ ${clockOf(r.time)}  ${stars}\nCan you beat me? Play City Thief: ${PLAY_URL}`;
+  // (the Android app opens a link it does not own in WhatsApp; the PC app and browsers open a new window)
+  const wa = () => { const url = waLink(text); try { if (window.AndroidTTS) location.href = url; else window.open(url, '_blank', 'noopener'); } catch (e) { /* nothing to open it with */ } };
+  try {
+    if (navigator.share && !IN_APP) { navigator.share({ title: 'City Thief', text }).catch((e) => { if (!e || e.name !== 'AbortError') wa(); }); return; }
+  } catch (e) { /* no share sheet: WhatsApp */ }
+  wa();
+}
 $('btn-skip').addEventListener('click', () => { if (game.intro) game.intro.skip(); game.hud.clearSubs(); game.endCutscene(); });
 
 // ---------- Feedback + share on WhatsApp (friends test the game and tell Venu what to fix) ----------
 const SITE_URL = 'https://worldly-mediumturquoise-anteater-68.hostingersite.com';
 const PLAY_URL = /^https?:$/.test(location.protocol) && !/appassets|localhost/.test(location.host) ? location.origin : SITE_URL;
 const waLink = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
-$('btn-feedback').href = waLink(`CITY THIEF feedback (v10.9)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
+$('btn-feedback').href = waLink(`CITY THIEF feedback (v11.0)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
 $('btn-share').href = waLink(`Play CITY THIEF - a free 3D Indian crime game by Venu Brushwood. 76 missions, police chases, walk into any shop. No download needed: ${PLAY_URL}`);
 
 // ---------- App: install, full screen, offline (v8) ----------

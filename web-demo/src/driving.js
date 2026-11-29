@@ -71,6 +71,7 @@ export class Driving {
     this.steer = 0; this.air = false; this.driftPts = 0;
     this.spec = SPEC[car.type] || SPEC.sedan;
     car.warnLvl = 0; this.fireSec = -1;   // v10.9: a car that is already badly damaged: he says so at once
+    this.carry = null;
     P.inCar = true; P.mesh.visible = false; P.gunMesh.visible = false;
     P.aiming = false; P.crouching = false;
     if (g.controls.sprintLock) g.controls.cancelSprintLock();
@@ -93,6 +94,7 @@ export class Driving {
   exit(force = false) {
     const g = this.game, P = g.player, car = this.car;
     if (!car || (this.air && !force)) return;
+    this.carry = null;
     const v = this.speed || 0;   // BAIL OUT at speed (v9.5): he tumbles out, the car rolls on and crashes
     this.bankDrift();
     // Right-hand drive: try the right side first, then the left.
@@ -221,6 +223,20 @@ export class Driving {
     if (!car) return;
     const s = this.spec;
     const dead = car.wrecked;
+    // v11: riding on top of something (the flyover truck): no driving physics, the car goes where it goes.
+    if (this.carry) {
+      const c = this.carry, o = c.obj;
+      car.x = o.x + Math.sin(o.yaw) * c.back; car.z = o.z + Math.cos(o.yaw) * c.back; car.y = c.top; car.yaw = o.yaw;
+      this.vx = Math.sin(o.yaw) * (o.speed || 0); this.vz = Math.cos(o.yaw) * (o.speed || 0); this.vy = 0; this.air = false;
+      car.speed = o.speed || 0; car.syncMesh();
+      c.t -= dt;
+      if (c.t <= 0) {   // then he drives off the back of it
+        this.carry = null;
+        car.x = o.x - Math.sin(o.yaw) * 9; car.z = o.z - Math.cos(o.yaw) * 9; car.y = this.game.world.groundAt(car.x, car.z); car.syncMesh();
+      }
+      g.audio.engineLevel(0.2, 0);
+      return;
+    }
     this.damageWatch();   // v10.9: warnings before it blows (and the GET OUT countdown)
 
     // ---- Inputs ----

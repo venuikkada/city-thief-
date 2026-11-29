@@ -155,6 +155,11 @@ body.cutscene #hud > *:not(#subtitle) { visibility: hidden; }
 .built-by { margin: 8px 0 0; font-size: 11px; letter-spacing: 4px; font-weight: 700; color: rgba(255,255,255,0.72); text-transform: uppercase; }
 .built-by b { color: var(--accent); letter-spacing: 3px; font-weight: 900; }
 .built-by.opening { text-align: center; font-size: clamp(12px, 2.6vw, 17px); letter-spacing: 6px; opacity: 0; animation: builtBy 1.6s ease-out 0.3s forwards; text-shadow: 0 2px 12px rgba(0,0,0,0.7); }
+/* v11.0: the version badge next to the logo (so you can see the update loaded) + the creator credit as written. */
+.logo .ver { display: inline-block; vertical-align: top; margin-left: 4px; padding: 3px 7px; border-radius: 6px; font-size: 12px; font-style: normal; letter-spacing: 1px; font-weight: 900; color: #111; background: var(--accent); text-shadow: none; }
+.built-by.credit { text-transform: none; letter-spacing: 2px; font-size: 12px; }
+.built-by.credit b { letter-spacing: 1.5px; }
+.built-by.opening.credit { letter-spacing: 3px; font-size: clamp(13px, 2.7vw, 18px); }
 .built-by.opening b { display: block; text-align: center; margin-top: 6px; font-size: 1.35em; letter-spacing: 5px; }
 @keyframes builtBy { from { opacity: 0; transform: translateY(8px); letter-spacing: 12px; } to { opacity: 1; transform: none; } }
 h2 { margin: 4px 0 12px; font-style: italic; letter-spacing: 1px; }
@@ -944,3 +949,25 @@ body.lang-in .hud-btn span { font-size: 8px; line-height: 1.05; }
 body.editing #btn-bomb { display: flex !important; }
 
 @media (max-height: 430px) { #btn-sight { right: max(178px, calc(env(safe-area-inset-right) + 178px)); bottom: 184px; } .weapon-slots .slot.side { width: calc(90px * var(--bs)); } }
+
+/* v11.0 result card: mission name, time vs target, best time, share. */
+#result-name { margin: 2px 0 6px; font-size: 13px; font-weight: 800; letter-spacing: 1.5px; color: rgba(255,255,255,0.85); text-transform: uppercase; }
+#result-time { margin: 6px 0 2px; font-size: 13px; font-weight: 700; letter-spacing: 1px; color: #fff; }
+#result-time .tgt { opacity: 0.65; font-weight: 600; }
+#result-time .newbest { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 5px; background: #2ecc71; color: #062; font-weight: 900; font-size: 11px; }
+#result-time .why { display: block; margin-top: 3px; font-size: 11px; opacity: 0.7; font-weight: 600; }
+#result-share { margin-top: 8px; }
+#result-share .beat { margin: 0 0 6px; font-size: 13px; font-weight: 800; color: var(--accent); }
+#btn-share-result { background: #25d366; color: #fff; min-width: 150px; }
+.mcard .best { display: block; margin-top: 2px; font-size: 10px; opacity: 0.75; font-weight: 700; letter-spacing: 0.5px; }
+
+/* v11: the mission's own action button (FLASH / SPRAY / JUMP / PULL / CUT...). */
+#btn-special { right: max(124px, calc(env(safe-area-inset-right) + 124px)); bottom: 205px; width: 78px; height: 78px; flex-direction: column; background: rgba(255,197,49,0.42); border-color: #ffe08a; }
+#btn-special b { font-size: 20px; line-height: 1; color: #fff; text-shadow: 0 1px 3px #000; }
+#btn-special span { font-size: 10px; font-weight: 900; letter-spacing: 0.5px; color: #fff; text-shadow: 0 1px 2px #000; }
+#btn-special.held { transform: scale(0.94); background: rgba(255,197,49,0.75); }
+#btn-special.pulse { animation: specialPulse 0.9s ease-in-out infinite; }
+@keyframes specialPulse { 50% { box-shadow: 0 0 0 8px rgba(255,197,49,0.35); } }
+#hud.car #btn-special { bottom: 250px; }
+@media (max-height: 430px) { #btn-special { bottom: 168px; width: 66px; height: 66px; } #hud.car #btn-special { bottom: 205px; } }
+body.editing #btn-special { display: flex !important; }

@@ -40,6 +40,7 @@ export class Controls {
       ['btn-color', 'color'], ['btn-dance', 'dance'], ['btn-bomb', 'bomb'],
       ['btn-talk', 'talk'], ['btn-rob', 'rob'], ['btn-buy', 'buy'], ['btn-push', 'push'], ['btn-hire', 'hire'], ['btn-photo', 'photo'],
       ['btn-mstart', 'mstart'],   // v10.3: START MISSION at the orange M
+      ['btn-special', 'special', true],   // v11: the mission's own action (FLASH, SPRAY, JUMP, PULL...) - Q on a PC
     ];
     for (const [id, name, held, look] of buttons) this.button(id, name, !!held, !!look);
 
@@ -212,6 +213,7 @@ export class Controls {
       takedownPressed: !!p.takedown || !!p.pickup, fightPressed: !!p.takedown, drivemodePressed: !!p.drivemode,
       colorPressed: !!p.color, dancePressed: !!p.dance, bombPressed: !!p.bomb,
       talkPressed: !!p.talk, robPressed: !!p.rob, buyPressed: !!p.buy, pushPressed: !!p.push, hirePressed: !!p.hire, photoPressed: !!p.photo,
+      special: h('special') || k.has('q'), specialPressed: !!p.special,   // v11 (main.js turns Q into it while a mission action shows)
       stepsPressed: !!p.steps, mstartPressed: !!p.mstart, slot1Pressed: !!p.slot1, slot2Pressed: !!p.slot2, slot3Pressed: !!p.slot3, holsterPressed: !!p.holster, sightPressed: !!p.sight || !!p.cam, mouseAim: !!this.mouseAim, mouseAimChanged: !!this.mouseAimChanged,
     };
     this.mouseAimChanged = false;

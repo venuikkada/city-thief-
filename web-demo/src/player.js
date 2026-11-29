@@ -381,12 +381,18 @@ export class Player {
       else { this.vy = Math.sqrt(2 * 1.1 * 22); this.lastGrounded = -99; this.grounded = false; }
     }
 
+    // v11: standing on a moving platform (train roof, cable car, giant wheel): it carries him along.
+    const PL = g.platforms, plOn = PL && PL.list.length;
+    if (plOn && this.plat && PL.list.includes(this.plat)) { this.x += this.plat.dx; this.z += this.plat.dz; if (this.grounded) this.y += this.plat.dy; }
     const sx = this.x, sz = this.z;
     this.x += this.vx * dt; this.z += this.vz * dt;
     this.vy = Math.max(this.vy - 22 * dt, -40);
     this.y += this.vy * dt;
+    if (plOn && !this.grounded && this.y > 2) { const mp = PL.mantle(this, this.radius, this.y, this.vy); if (mp) { this.y = mp.top; this.vy = 0; } }   // v11: grab the ledge
 
-    g.world.resolveCircle(this, this.radius);
+    // (v11: up on a roof / deck the buildings below his feet do not push him; in the street nothing changes)
+    g.world.resolveCircle(this, this.radius, this.y > 2 ? Math.max(this.y, this.plat ? this.plat.top : 0) : 0);
+    if (plOn) PL.collide(this, this.radius, this.y);
     for (const c of g.cars) if (Math.abs(c.x - this.x) < 4 && Math.abs(c.z - this.z) < 4) pushOutOfBox(this, this.radius, c.x, c.z, c.yaw, c.halfL, c.halfW);
     for (const o of g.walkers) {
       if (o === this || o.inactive || o.dead) continue;
@@ -401,7 +407,9 @@ export class Player {
       if (!strafe) this.speed = Math.min(this.speed, Math.max(0, rvx * Math.sin(this.yaw) + rvz * Math.cos(this.yaw)) + 0.3);   // ran into a wall
     }
 
-    const ground = g.world.groundAt(this.x, this.z);
+    let ground = g.world.groundAt(this.x, this.z);
+    this.plat = null;
+    if (plOn) { const pp = PL.under(this.x, this.z, this.y); if (pp && pp.top > ground) { ground = pp.top; this.plat = pp; } }   // v11: rooftops, steps, decks
     if (this.y <= ground && !this.grounded && this.vy < -6 && !this.dive) g.audio.land(Math.min(1, -this.vy / 13));   // feet hit the ground after a jump / fall
     if (this.y <= ground) { this.y = ground; if (this.vy < 0) this.vy = 0; this.grounded = true; }
     else this.grounded = this.y - ground < 0.02 && this.vy <= 0;

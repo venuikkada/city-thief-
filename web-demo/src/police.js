@@ -626,6 +626,9 @@ export class Officer {
     this.dead = false; this.deadT = 0;
     if (opts.hostile) this.forceHostile = true;
     this.post = opts.post ? { x, z, yaw } : null; this.engaged = !opts.post;
+    // v11: up on a fort / tower / cable car / barge: a fixed floor height, and anchored men keep their spot.
+    this.fixedY = opts.fixedY ?? null; this.anchor = !!opts.anchor; this.blindT = 0;
+    if (this.fixedY != null) this.groundY = this.fixedY;
     this.guard = opts.patrol ? { path: opts.patrol, i: 0, wait: 0, seen: 0, alerted: false } : null;
     this.flashlight = !!opts.flashlight;
     this.returning = false; this.catchT = 0; this.sightT = Math.random() * 0.2;
@@ -686,9 +689,9 @@ export class Officer {
     this.stunT -= dt;
     const k = Math.max(0, 1 - 5 * dt);
     this.vx *= k; this.vz *= k;
-    this.x += this.vx * dt; this.z += this.vz * dt;
+    if (!this.anchor) { this.x += this.vx * dt; this.z += this.vz * dt; }
     g.world.resolveCircle(this, this.radius);
-    this.groundY = g.world.groundAt(this.x, this.z);
+    this.groundY = this.fixedY ?? g.world.groundAt(this.x, this.z);
     this.mesh.position.set(this.x, this.groundY, this.z);
     this.mesh.rotation.y = this.yaw;
     this.mesh.rotation.x = Math.min(0.35, this.stunT * 0.4);   // leaning back from the hit
@@ -828,6 +831,7 @@ export class Officer {
       speed = 1.9;
       if (g.world.pathBlocked(this.x, this.z, this.x + sx * 1.5, this.z + sz * 1.5, 0.2)) this.strafe = -this.strafe;
       this.fireT -= dt;
+      if (this.blindT > 0) { this.blindT -= dt; this.fireT = Math.max(this.fireT, 0.3); speed = 0.6; }   // v11: blinded (chilli cloud): coughing, no shots
       if (this.fireT <= 0) {
         if (this.weapon === 'smg') {
           this.shoot(T, dP);
@@ -866,6 +870,7 @@ export class Officer {
     // Move.
     let wantYaw = this.yaw;
     if (speed > 0) wantYaw = this.steerTo(gx, gz, dt);
+    if (this.anchor) speed = 0;   // v11: holds his spot (up on the fort, in a cable car...)
     const tvx = Math.sin(wantYaw) * speed, tvz = Math.cos(wantYaw) * speed;
     const k = Math.min(1, 9 * dt);
     this.vx += (tvx - this.vx) * k; this.vz += (tvz - this.vz) * k;
@@ -873,7 +878,7 @@ export class Officer {
     this.x += this.vx * dt; this.z += this.vz * dt;
     g.world.resolveCircle(this, this.radius);
     for (const c of g.cars) if (Math.abs(c.x - this.x) < 4 && Math.abs(c.z - this.z) < 4) pushOutOfBox(this, this.radius, c.x, c.z, c.yaw, c.halfL, c.halfW);
-    this.groundY = g.world.groundAt(this.x, this.z);
+    this.groundY = this.fixedY ?? g.world.groundAt(this.x, this.z);
     const rvx = (this.x - bx) / Math.max(dt, 1e-4), rvz = (this.z - bz) / Math.max(dt, 1e-4);
 
     // Body: legs follow the walk; while shooting the chest stays on the player.
@@ -1245,3 +1250,6 @@ function makeTorch() {
   t.renderOrder = 3; t.frustumCulled = false;
   return t;
 }
+
+// v11: Neta's helicopter (mission 46) uses the same model.
+export { heliModel, ROTOR as HELI_ROTOR, TAIL_ROTOR as HELI_TAIL, DARK as HELI_DARK };

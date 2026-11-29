@@ -554,7 +554,7 @@ export function choose(question, a, b, stepsA, stepsB) {
       document.exitPointerLock?.();   // PC: free the mouse so the choice can be clicked (or press 1 / 2)
       $('choice-q').textContent = question; $('choice-a').textContent = a; $('choice-b').textContent = b;
       $('choice').classList.remove('hidden');
-      g.choiceHook = (k) => { picked = k; };
+      g.choiceHook = (k) => { if (k === 'a' || k === 'b') picked = k; };
       $('choice-a').onclick = () => g.choiceHook && g.choiceHook('a');
       $('choice-b').onclick = () => g.choiceHook && g.choiceHook('b');
       m.objective('Choose how to do it');

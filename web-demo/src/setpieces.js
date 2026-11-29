@@ -550,10 +550,11 @@ export const SET = {
 };
 
 // The step for mission id (null = none). U: helpers from acts.js (free, freeOffRoad, ring, onRoad, H).
-export function setPieceStep(id, site, U) {
-  const s = SET[id];
+export function setPieceStep(id, site, U, over) {
+  const s = Array.isArray(over) ? over : SET[id];
   if (!s) return null;
   const [kind, o] = s;
+  if (kind === 'trackers' || kind === 'intercept') return null;   // v11: filler steps removed (they did not fit the stories)
   const st = kind === 'sniper' ? sniperStep(o, site, U) : kind === 'arms' ? armsStep({ ...o, seed: id }, site, U) : kind === 'hold' ? holdStep(o, site, U)
     : kind === 'tail' ? tailStep(o, site, U) : kind === 'intercept' ? interceptStep(o, site, U) : kind === 'power' ? holdPointsStep(o, site, U, false)
       : kind === 'trackers' ? holdPointsStep(o, site, U, true) : kind === 'rescue' ? rescueStep(o, site, U) : null;

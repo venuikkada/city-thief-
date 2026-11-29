@@ -103,7 +103,7 @@ export class AmbientPerson {
       this.z += Math.cos(this.yaw) * this.speed * dt;
       g.world.resolveCircle(this, this.radius);
       for (const c of g.cars) pushOutOfBox(this, this.radius, c.x, c.z, c.yaw, c.halfL, c.halfW);
-      this.groundY = g.world.groundAt(this.x, this.z);
+      this.groundY = this.fixedY ?? g.world.groundAt(this.x, this.z);   // (v11: on a ferry deck / stand: fixedY)
     }
     this.mesh.position.set(this.x, this.groundY, this.z);
     this.mesh.rotation.y = this.yaw;

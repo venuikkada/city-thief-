@@ -8,18 +8,30 @@ import { MissionCar } from './mcars.js';
 import { CharacterRig } from './characters.js';
 import { LiveStream, ColorClouds, Rhythm } from './specials.js';
 import { moreMissions, INTROS } from './missions2.js';
-import { installActs } from './acts.js';
+import { installActs, ACTS } from './acts.js';
+import { storyV11 } from './story11.js';
 import { part, mergeParts, BOX, vertexColorGlow } from './mesh.js';
 import { FOOT_TOP } from './world.js';
 import { dist, yawOf, pick } from './util.js';
 
 const SAVE_KEY = 'cityThief.save.v1';
 
+// v11.0: the save format stays the same (old saves load as they are). Fields a save does not have yet get a
+// safe default, and fields this version does not know about are kept (nothing is ever thrown away).
+const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+const arr = (v) => (Array.isArray(v) ? v : []);
+const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 export function loadSave() {
-  try {
-    const s = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
-    return { unlocked: s.unlocked || 1, stars: s.stars || {}, coins: s.coins || 0, xp: s.xp || 0, items: s.items || [], weapons: s.weapons || [], daily: s.daily || { last: '', streak: 0 }, best: s.best || {} };
-  } catch (e) { return { unlocked: 1, stars: {}, coins: 0, xp: 0, items: [], weapons: [], daily: { last: '', streak: 0 }, best: {} }; }
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') || {}; } catch (e) { s = {}; }
+  if (typeof s !== 'object' || Array.isArray(s)) s = {};
+  return {
+    ...s,
+    unlocked: Math.max(1, num(s.unlocked, 1)), stars: obj(s.stars), coins: num(s.coins), xp: num(s.xp),
+    items: arr(s.items), weapons: arr(s.weapons), daily: { last: '', streak: 0, ...obj(s.daily) }, best: obj(s.best),
+    choices: obj(s.choices),                                              // v11: story choices (mission 29: the purse)
+    job: { day: '', done: false, count: 0, ...obj(s.job) },               // v11: Aaj ka Kaam (the daily job)
+  };
 }
 export function writeSave(s) {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { /* private mode: fine */ }
@@ -36,6 +48,10 @@ export const CHAPTERS = [
   { id: 8, title: 'KING OF NAVAPUR', from: 67, to: 76, isNew: true, teaser: 'The big bank heist. Boss: the Commissioner.' },
   { id: 9, title: 'SAGARPET', soon: true, teaser: 'A new harbour city. Boats, bikes, a smuggling war.' },
 ];
+
+// v11.0: the target time for 2 and 3 stars (the whole mission, all three acts). A mission can set its own.
+export function targetOf(d) { return d && d.target ? d.target : d && d.id <= 5 ? 420 : 600; }
+export const clockOf = (sec) => { const t = Math.max(0, Math.round(sec || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
 // ---------- Places ----------
 const PI = Math.PI;
@@ -146,10 +162,21 @@ function getIn(name, text) {
   };
 }
 
-const loseCops = (text) => ({
-  label: text, how: 'lose',
-  start: (g, m) => { m.objective(text); m.music = 2; },
-  update: (g, m) => { if (g.dispatch.stars === 0) { m.music = 1; return true; } return false; },
+// v11: ONE "lose the police" rule everywhere - stay out of their sight for 10 seconds (a bar shows it).
+// The step always says the same thing; an older mission's own advice ("throw COLOR...") becomes a tip.
+const LOSE_TEXT = 'Lose the police: stay out of sight for 10 seconds';
+const loseCops = (tip) => ({
+  label: LOSE_TEXT, how: 'lose', kind: 'lose',
+  start: (g, m) => { m.objective(LOSE_TEXT); m.music = 2; if (tip && tip !== LOSE_TEXT && /colou?r|helicopter|4 stars|alley|crowd/i.test(tip)) g.hud.toast(tip.replace(/^lose the police[!:]?\s*/i, 'TIP: ')); },
+  update: (g, m) => {
+    const D = g.dispatch;
+    if (D.stars === 0) { m.music = 1; g.hud.hideProgress(); return true; }
+    if (D.sinceSeen >= 10) { D.clear(true); return false; }
+    const t = Math.min(10, D.sinceSeen), seen = D.sinceSeen < 0.6 && !D.responding;
+    g.hud.setProgress(seen ? 'THEY SEE YOU! Break their line of sight' : `OUT OF SIGHT ${Math.floor(t)} / 10 s`, t / 10, seen ? '#ff5a4d' : '#7dff8a');
+    return false;
+  },
+  end: (g) => g.hud.hideProgress(),
 });
 
 function killGroup(group, text) {
@@ -1184,6 +1211,7 @@ export class MissionRunner {
     this.game = game; this.def = def;
     // v8: missions run in three acts (plan, job, getaway). fromAct = restart at a checkpoint.
     this.fromAct = opts.fromAct || 1; this.act = 0; this.totalElapsed = 0; this.clockT = 0;
+    this.retried = this.fromAct > 1;   // v11: back from a checkpoint after a failure - 3 stars need a run with no failure
     this.easy = def.id <= 5;   // v10.6: missions 1-5 are easy (about 5-10 minutes): see acts.js
     this.challenge = def.acts && !this.easy ? 1.25 : 1;   // the job is harder than before (not in the easy missions)
     this.elapsed = 0; this.timeLeft = null; this.done = false;
@@ -1266,8 +1294,8 @@ export class MissionRunner {
   }
   stepChip() { const s = this.stepInfo(); return s.N ? localStep(s.n, s.N) : `TASK ${this.taskNo}`; }
   showSteps() { this.game.hud.setSteps(this.done ? null : this.stepInfo()); }
-  marker(x, z, r, moving = false) {
-    this.game.setMarker(x === null ? null : { x, z, r, moving });
+  marker(x, z, r, moving = false, y = undefined) {
+    this.game.setMarker(x === null ? null : { x, z, r, moving, y });
     if (x !== null) this.markerBy = this.si;   // which step put it there (v10.2: cleared when that step is over)
   }
   timer(sec) { this.timeLeft = sec; }
@@ -1297,6 +1325,8 @@ export class MissionRunner {
 
   start() {
     const g = this.game, d = this.def;
+    // v11: the mission's props (rooftops, train, fort...) - built at the start AND when it restarts at a checkpoint.
+    if (d.build) { try { d.build(g, this); } catch (e) { console.warn('mission props', e); } }
     if (!this.hasIntro) g.hud.card(`MISSION ${d.id}${this.easy ? ' · EASY · ABOUT 5-10 MIN' : ''}`, d.title.toUpperCase(), d.brief);
     if (!d.acts) {   // three-act missions start their timer and set-up when the job (act 2) starts
       if (d.timer) this.timer(d.timer);
@@ -1339,6 +1369,8 @@ export class MissionRunner {
       if (this.timeLeft <= 0) { this.fail('Time is up'); return; }
     }
     if (this.def.watch && this.inJob) this.def.watch(g, this, dt);
+    // v11: mission props that move (saris in the wind, the train, cable cars, the giant wheel...).
+    if (this.anims && this.anims.length && g.mode === 'play') for (const f of this.anims) { try { f(dt, g, this); } catch (e) { /* never break the mission */ } }
     if (this.planShowT > 0 && g.mode === 'play' && (this.planShowT -= dt) <= 0) { this.showSteps(); g.hud.toggleSteps(true, 6); }
     const st = this.steps[this.si];
     if (st && st.update(g, this, dt)) {
@@ -1366,17 +1398,20 @@ export class MissionRunner {
   }
 
   // Stars + bonuses + XP.
+  // v11.0 stars: 1 = finished, 2 = under the target time, 3 = under the target time with no failure (no retry
+  // from a checkpoint, no mission mistake like being spotted) - or the QUIET route in a choice mission.
   pass() {
     if (this.done) return;
     this.done = true; this.passed = true;
     const g = this.game, d = this.def;
     g.hud.setSteps(null);
-    if (d.acts && this.jobTime != null) this.elapsed = this.jobTime;   // stars are for how fast the JOB was done
-    const byTime = () => (d.par && d.par[0] ? (this.elapsed <= d.par[0] ? 3 : this.elapsed <= d.par[1] ? 2 : 1) : 3);
-    let stars;
-    try { stars = d.rate ? d.rate(g, this) : byTime(); } catch (e) { stars = byTime(); }   // v10.4: a rating can never block the result
-    if (!(stars >= 1)) stars = byTime();
-    stars = Math.max(1, Math.min(3, stars));
+    const time = this.totalElapsed || this.elapsed, target = targetOf(d);
+    let clean = !this.retried;
+    try { if (clean && d.clean && d.clean(g, this) === false) clean = false; } catch (e) { /* a rating can never block the result */ }
+    let stars = time <= target ? 2 : 1;
+    if (stars === 2 && clean) stars = 3;
+    if (this.vars.route === 'quiet' && clean) stars = 3;
+    this.result = { time, target, clean, fresh: this.fromAct <= 1 };
     const bonuses = [['MISSION REWARD', d.reward], ['STARS BONUS', stars * 150]];
     if (this.timeLeft !== null) bonuses.push(['TIME BONUS', Math.round(this.timeLeft) * 4]);
     if (this.stats.heads) bonuses.push([`HEADSHOTS x${this.stats.heads}`, this.stats.heads * 50]);
@@ -1405,12 +1440,17 @@ export class MissionRunner {
       else if (e.remove) e.remove();
     }
     this.ents = [];
+    if (g.platforms) { g.platforms.clear(); g.player.plat = null; }   // v11: rooftops, decks, cable cars
+    if (g.special) g.setSpecial(null);                                // v11: the mission's own button
+    if (this.def.unbuild) { try { this.def.unbuild(g, this); } catch (e) { /* never block the cleanup */ } }
     g.pins = []; g.raceGo = true; g.raceHold = false; g.ravi = null;
     // Chapter 3 systems.
     if (g.live) { g.live.stop(); g.live = null; }
     if (g.holi) { g.holi.dispose(); g.holi = null; }
     g.world.colorBlock = null; g.world.colorInside = null; g.colorBombs = 0;
     if (g.rhythm) { g.rhythm.stop(); g.rhythm = null; }
+    // v11: a failed beat game (PUSH-UP, CHANT, BAT...) must not leave its label on the dance button.
+    try { document.querySelector('#btn-dance span').textContent = 'DANCE'; document.querySelector('#rhythm .label').textContent = 'BLEND IN: tap DANCE when a note hits the line'; } catch (e) { /* no HUD */ }
     g.music.quiet = false;
     g.atmo.setFlood(null);
     if (g.flooded) { g.flooded = false; for (const c of g.cars) if (!c.isPolice && !c.wrecked) c.hold = false; }
@@ -1430,5 +1470,20 @@ MISSIONS.push(...moreMissions({
   parkedCar, missionCar, gang, spawnRavi, allyFight, AmbientPerson, CharacterRig, THREE, RACE_CPS, GARAGE, ColorClouds,
 }));
 for (const m of MISSIONS) if (!m.intro && INTROS[m.id]) m.intro = INTROS[m.id];
-// v8: every mission becomes THE PLAN + THE JOB + THE GETAWAY (5+ minutes, harder, with checkpoints).
+// v11.0: the new mission list - new names, briefs, steps and one WOW moment each. The ids (1-76), chapters,
+// money and save data stay the same. "Keep" missions keep their job and get the new plan / getaway.
+{
+  const V = storyV11({ place, act, say, wait, waitFor, goTo, getIn, loseCops, killGroup, collect, destroy, tail, hold, defuse, countdown, race, bossFight, speedBomb, driftChallenge,
+    cutscene, parkedCar, missionCar, gang, police, alive, allyFight, spawnRavi, AmbientPerson, CharacterRig, THREE, RACE_CPS, STUNT_CPS, GARAGE, CHAI, BAZAAR_ROAD, GOLD_DOOR, GOLD_CAR, START, NEAR_CAR, ColorClouds, Rhythm, LiveStream, WAREHOUSE });
+  for (let i = 0; i < MISSIONS.length; i++) {
+    const d = MISSIONS[i], v = V[d.id];
+    if (!v) continue;
+    const { A, keepCore, wrap, ...rest } = v;
+    if (keepCore) { const old = d.steps; Object.assign(d, rest); if (wrap) d.steps = wrap(old); }
+    else MISSIONS[i] = { id: d.id, chapterEnd: d.chapterEnd, reward: d.reward, ...rest };
+    if (!keepCore && !('intro' in rest)) MISSIONS[i].intro = null;   // (old flashbacks told the old story)
+    if (A) ACTS[d.id] = A;
+  }
+}
+// v8: every mission becomes THE PLAN + THE JOB + THE GETAWAY (with checkpoints at each act).
 installActs(MISSIONS, { place, act, say, wait, goTo, hold, collect, missionCar, THREE });

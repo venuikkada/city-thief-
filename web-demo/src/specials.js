@@ -164,7 +164,7 @@ export class ColorClouds {
   }
 
   burst(x, z, r = 5.5, life = 9, colorIndex) {
-    const c = HOLI[colorIndex ?? Math.floor(Math.random() * HOLI.length)];
+    const c = Array.isArray(colorIndex) ? colorIndex : HOLI[colorIndex ?? Math.floor(Math.random() * HOLI.length)];   // (v11: an [r, g, b] colour too - red chilli clouds)
     const y = this.g.world.groundAt(x, z);
     for (let k = 0; k < 44; k++) {
       const i = this.i; this.i = (this.i + 1) % this.n;
