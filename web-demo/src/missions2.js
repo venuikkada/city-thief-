@@ -994,8 +994,8 @@ export function moreMissions(H) {
       intro: [{ at: [150, -236], yaw: PI, act: 'look', cam: 'front', where: 'Docks · 11:05 AM', text: 'The boat was gone. So was the gold. So was Sunny. On the jetty, a note: "Sorry bhai. The Commissioner pays better."' }],
       steps: () => [
         act((g, m) => {
-          const b = parkedCar(g, m, 'boat', 0xf4f4f4, 150, -284, -PI / 2, 'boat'); g.placePlayer(150, -281, -PI / 2); g.driving.enter(b); g.camera3p.snapBehind();
-          const s = parkedCar(g, m, 'boat', 0xd62828, 110, -288, -PI / 2, 'sunny'); s.health = 220; s.maxHealth = 220; m.vars.sunny = s;
+          const b = parkedCar(g, m, 'boat', 0xf4f4f4, 150, -255.5, -PI / 2, 'boat'); g.placePlayer(150, -252.5, -PI / 2); g.driving.enter(b); g.camera3p.snapBehind();
+          const s = parkedCar(g, m, 'boat', 0xd62828, 110, -255, -PI / 2, 'sunny'); s.health = 220; s.maxHealth = 220; m.vars.sunny = s;
           s.boatRun = 0;
         }),
         {
@@ -1008,7 +1008,7 @@ export function moreMissions(H) {
             s.boatRun += dt;
             s.yaw = -PI / 2 + Math.sin(s.boatRun * 0.6) * 0.35;
             const sp = 13;
-            s.x += Math.sin(s.yaw) * sp * dt; s.z = Math.max(-300, Math.min(-282, s.z + Math.cos(s.yaw) * sp * dt));
+            s.x += Math.sin(s.yaw) * sp * dt; s.z = Math.max(-257.5, Math.min(-252.5, s.z + Math.cos(s.yaw) * sp * dt));   // v11: in the open water strip (the deep sea is walled off)
             if (s.x < -230) s.x = 230;
             s.y = (g.atmo.floodLevel ?? -0.55) - 0.2; s.syncMesh();
             m.marker(s.x, s.z, 4, true);

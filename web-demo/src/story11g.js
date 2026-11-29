@@ -116,7 +116,7 @@ export function chapter8(H) {
         tent(g, m, -68.5, -52, 0, 3.2, 6, 0x6b4a2a);
         tent(g, m, -33, 34, PI / 2, 3.4, 6.4, 0x2e5e45);
         const gy = -0.4;
-        addMesh(g, m, mergeParts([part(BOX, 0x6b4a2a, -4, 2, 0, 0.3, 5, 9), part(BOX, 0x6b4a2a, 4, 2, 0, 0.3, 5, 9), part(BOX, 0x4a3420, 0, 4.6, 0, 9, 0.3, 9.6), part(BOX, 0x6b4a2a, 0, 2, -4.5, 8, 5, 0.3)]), 100, gy, -287);
+        addMesh(g, m, mergeParts([part(BOX, 0x6b4a2a, -4, 2, 0, 0.3, 5, 9), part(BOX, 0x6b4a2a, 4, 2, 0, 0.3, 5, 9), part(BOX, 0x4a3420, 0, 4.6, 0, 9, 0.3, 9.6), part(BOX, 0x6b4a2a, 0, 2, -4.5, 8, 5, 0.3)]), 100, gy, -254.5);
       },
       A: {
         meet: ['hideout', 'SALIM', 'm_jacket', ['For the bank job we need three rides: a fast car, a van for the gold and a speedboat.', 'Steal them - and hide each one under a tarp. Nobody must see them before the big day.'], 'Three rides, three tarps.'],
@@ -137,11 +137,11 @@ export function chapter8(H) {
           K.deliver('van', -33, 34, 4, 'Drive the van into the tent in the old warehouse yard', { minHealth: 50, carText: 'Get back in the van (walk up, tap ENTER)' }),
           ...cover('van', 'van'),
           goTo(150, -253, 3, 'Walk to the end of the docks jetty where the speedboat is tied', { foot: true }),
-          act((g, m) => { const b = parkedCar(g, m, 'boat', 0xf4f4f4, 150, -284, -PI / 2, 'boat'); g.placePlayer(150, -281, -PI / 2); g.driving.enter(b); g.camera3p.snapBehind(); g.hud.showBig('JUMPED INTO THE BOAT!', '#ffc531', 1.2); }),
-          K.deliver('boat', 100, -287, 6, 'Steer the speedboat west into the old boathouse on the coast', { carText: 'Get back in the boat' }),
+          act((g, m) => { const b = parkedCar(g, m, 'boat', 0xf4f4f4, 150, -255.5, -PI / 2, 'boat'); g.placePlayer(150, -252.5, -PI / 2); g.driving.enter(b); g.camera3p.snapBehind(); g.hud.showBig('JUMPED INTO THE BOAT!', '#ffc531', 1.2); }),
+          K.deliver('boat', 100, -255.5, 6, 'Steer the speedboat west along the beach into the old boathouse', { carText: 'Get back in the boat' }),
           act((g, m) => {
             const c = m.vars.boat; g.driving.exit(true); c.parked = true; c.hold = true; tarpOver(g, m, c);
-            putOn(g, 100, -266, g.world.groundAt(100, -266) + 0.05);
+            putOn(g, 100, -247, g.world.groundAt(100, -247) + 0.05);
             m.vars.tarps = (m.vars.tarps || 0) + 1; g.hud.showBig('BOAT HIDDEN 3 / 3', '#4dff66', 1.3); g.rewards.addCash(600, 'BOAT HIDDEN', 'bonus');
           }),
           say([['SUNNY (phone)', 'Three rides, three tarps. The bank will never know what hit it!']]),
