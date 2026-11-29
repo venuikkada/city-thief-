@@ -63,7 +63,7 @@ export function chapter5(H) {
       next: 'Neta meets someone on a film set...',
       A: {
         meet: ['chai', 'RAJU', 'm_kurta', ['Police uniforms dry on the lines behind the police station.', 'Wear one, do traffic duty for a minute - then nobody stops a constable walking into the yard.'], 'Constable Vikram, reporting.'],
-        prep: [{ t: 'steps', steps: () => [collect('uniform', [[-120, 120]], 'Take a police uniform from the drying lines behind the police station', { type: 'intel', car: false })] }],
+        prep: [{ t: 'steps', steps: () => [collect('uniform', [[-120, 120]], 'Grab a police uniform from the drying lines behind the police station', { type: 'intel', car: false })] }],
         site: 'the downtown junction', siteXZ: [6, -80], heat: 0, stash: ['hideout'], loot: 'Neta\'s file',
         end: ['SALIM', 'm_jacket', 'Neta\'s own file! It says he is shooting a film... on a set with a "fake" bank.'],
       },
@@ -71,7 +71,7 @@ export function chapter5(H) {
         const C = { x: 0, z: -75 };
         return [
           K.disguise('police', 'police', 'CONSTABLE'),
-          goTo(C.x + 1, C.z + 1, 2.5, 'Walk to the middle of the junction (yellow marker)', { foot: true }),
+          goTo(C.x + 1, C.z + 1, 2.5, 'Walk to the middle of the crossroads (yellow marker)', { foot: true }),
           {
             label: 'Direct the traffic for 60 seconds: tap SWITCH to let the waiting road go', how: 'traffic',
             start: (g, m) => {

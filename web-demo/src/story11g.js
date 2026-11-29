@@ -279,7 +279,7 @@ export function chapter8(H) {
           missionCar(g, m, 'van', 0xc9ccd1, { mode: 'tail', name: 'crew', speed: 12, dest: { x: 187.5, z: -112.5 }, health: 400 }, { node: true, x: -60, z: 77.25, hx: 1, hz: 0 });
         }),
         say([['MEERA', 'Vikram\'s crew. Always one step ahead of us... and always the Commissioner\'s enemies. Why?']]),
-        getIn('jeep', 'As Meera: get in your police jeep (walk up, tap ENTER)'),
+        getIn('jeep', 'Get in your police jeep - you are Inspector Meera (walk up, tap ENTER)'),
         tail('crew', 10, 75, 'Tail the crew van to their base - not too close, not too far'),
         act((g, m) => { const c = m.vars.crew; c.parked = true; c.hold = true; g.hud.showBig('THEIR BASE: THE OLD PRINTING PRESS', '#5ab4ff', 1.6); }),
         collect('ev', [[184, -118], [190, -106], [195, -116]], 'Search the printing press: find the 3 files (on foot)', { type: 'intel', car: false }),
