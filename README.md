@@ -113,6 +113,8 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   explodes!" (at most every 8 s); on fire "The car is on fire! Get out now and run - it is going to explode!"
   with a GET OUT! 4-3-2-1 countdown - his own burning car now gives him 6 s (was 3.2 s), RUN! when he jumps
   out. Getting into a car that is already badly damaged: he says so at once. You cannot get into a burning car.
+  Bug fix: "Follow him" (the tail set piece, missions 34, 39, 47) could never end when the car drove to a point
+  off the road - it circled the block forever (mission 47 got stuck). He now drives to the nearest road point.
 - **v10.8: Vikram shouts what to do when the police corner him:** surrounded (3+ cops within 15 m, or a cop
   grabbed him): a big SURROUNDED! and, loud and at once in the player's language, "Surrounded! Run into any
   building, throw a bomb and fire!" (not again for 35 s). The police helicopter watching him (its spotlight on

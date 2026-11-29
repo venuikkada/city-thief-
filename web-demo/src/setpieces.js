@@ -271,7 +271,10 @@ function tailStep(o, site, U) {
       carFor(g, m, P.x + 3, P.z + 3);
       // He drives to the job area (at least 180 m away, so it is a real tail).
       const away = dist(P.x, P.z, site.x, site.z) > 180 ? site : { x: site.x + (site.x > 0 ? -150 : 150), z: site.z + (site.z > 0 ? -120 : 120) };
-      dest = away;
+      // v10.9: he drives to the ROAD point nearest to it. A point inside a block (or off the map) could never
+      // be reached: he circled around it forever and "Follow him" never ended (mission 47).
+      const nd = g.network.nodes[g.network.nearest(away.x, away.z)];
+      dest = nd ? { x: nd.x, z: nd.z } : away;
       const a = Math.random() * PI * 2;
       const c = U.H.missionCar(g, m, o.car || 'sedan', o.color ?? 0xf2f2f2, { mode: 'tail', name: 'tailCar', speed: 10, dest: { x: dest.x, z: dest.z }, health: 420 },
         { node: true, x: P.x + Math.cos(a) * 35, z: P.z + Math.sin(a) * 35, hx: Math.sign(dest.x - P.x) || 1, hz: 0 });
