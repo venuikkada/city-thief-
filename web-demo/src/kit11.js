@@ -279,4 +279,30 @@ export function timed(o) {
   };
 }
 
+// ---------- A route of checkpoints (footpath, mall, beach...): pass each yellow ring in order ----------
+// o: { cps: [[x, z, r?, label?], ...], text, car? (must be in a vehicle), carText?, onReach(g, m, i) }
+// The task text stays the same (the voice says it once); the bar shows which checkpoint is next.
+export function checkpoints(o) {
+  let i = 0;
+  return {
+    label: o.text, how: o.how || (o.car ? 'gocar' : 'go'),
+    start: (g, m) => { i = 0; m.objective(o.text); const [x, z, r] = o.cps[0]; m.marker(x, z, r || 8, true); },
+    update: (g, m) => {
+      const P = g.player;
+      if (o.car && !P.inCar) { m.objective(o.carText || 'Get back in a car (walk up to any car, tap ENTER)'); g.hud.hideProgress(); return false; }
+      m.objective(o.text);
+      const [x, z, r = 8, label] = o.cps[i];
+      m.marker(x, z, r, true);
+      g.hud.setProgress(`CHECKPOINT ${i + 1} / ${o.cps.length}${label ? ' · ' + label : ''}`, i / o.cps.length, '#ffc531');
+      if (near(g, x, z, r)) {
+        if (o.onReach) { try { o.onReach(g, m, i); } catch (e) { /* a checkpoint effect can never block the route */ } }
+        g.music.checkpoint(); i++;
+        if (i >= o.cps.length) return true;
+      }
+      return false;
+    },
+    end: (g, m) => { m.marker(null); g.hud.hideProgress(); },
+  };
+}
+
 export { near, subsDone };

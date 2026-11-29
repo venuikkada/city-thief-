@@ -27,6 +27,9 @@ const SPEC = {
   truck: { accel: 5, top: 25, grip: 7.5, wheelBase: 4.8, mass: 3.2, lat: 11 },
   bus: { accel: 4.5, top: 24, grip: 7.5, wheelBase: 6.5, mass: 4, lat: 10.5 },
   boat: { accel: 7.5, top: 23, grip: 2.4, wheelBase: 3.2, mass: 1.3, lat: 10 },
+  govcar: { accel: 7.5, top: 30, grip: 8.5, wheelBase: 2.6, mass: 1.1, lat: 14 },     // v11
+  tractor: { accel: 4.5, top: 16, grip: 8.5, wheelBase: 2.1, mass: 2.4, lat: 10 },    // v11: slow, heavy, hard to stop
+  camelcart: { accel: 2.6, top: 9, grip: 7, wheelBase: 2.6, mass: 1.4, lat: 8 },      // v11: a camel does not hurry
 };
 const GRAVITY = 18;
 
@@ -256,7 +259,7 @@ export class Driving {
       if (input.left || input.right) steerIn = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     }
     if (dead || car.sinking) { throttle = 0; brake = 0; }
-    if (g.raceHold) { throttle = 0; brake = 1; }   // waiting for the race to start
+    if (g.raceHold) { throttle = 0; brake = 0; }   // waiting for the race to start (held still below - v11)
     const hand = input.handbrake;
     const drain = g.rewards && g.rewards.has('nitro') ? 0.14 : 0.28;
     this.boosting = !dead && !this.air && input.boost && this.nitro > 0.02 && throttle > 0;
@@ -282,6 +285,7 @@ export class Driving {
         if (vF > 0.5) vF -= 18 * brake * dt;
         else vF = Math.max(-8, vF - 6 * brake * dt);
       }
+      if (g.raceHold) { vF = moveTowards(vF, 0, 20 * dt); vL = moveTowards(vL, 0, 20 * dt); }   // v11: wait at the line - the brake no longer turns into reverse
       vF -= vF * 0.1 * dt + Math.sign(vF) * (throttle + brake === 0 ? 1.6 : 0.3) * dt;   // rolling + air drag
       if (Math.abs(vF) < 0.05 && throttle + brake === 0) vF = 0;
       if (vF > top) vF = moveTowards(vF, top, 6 * dt);

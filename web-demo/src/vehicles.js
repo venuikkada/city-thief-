@@ -25,6 +25,9 @@ export const VEHICLE_SIZE = {
   bus: { l: 10.6, w: 2.55 },
   auto: { l: 2.75, w: 1.38 },
   boat: { l: 5.8, w: 2.2 },
+  govcar: { l: 4.2, w: 1.7 },      // v11: the old white government car (red beacon on the roof)
+  tractor: { l: 3.6, w: 1.9 },     // v11: village tractor (missions 47, 53)
+  camelcart: { l: 5.3, w: 1.7 },   // v11: camel cart (mission 47)
 };
 
 // Indian city traffic: lots of small cars and autos, some SUVs, taxis, vans, trucks and buses.
@@ -224,6 +227,7 @@ const SPECS = {
     destination: true,
   },
 };
+SPECS.govcar = { ...SPECS.taxi, livery: undefined, sign: undefined, lalbatti: true };   // v11: old white government car
 SPECS.police = { ...SPECS.suv, livery: (x, y) => (y > 0.56 && y < 0.72 ? [0.1, 0.22, 0.6] : [0.95, 0.96, 0.97]) };
 SPECS.ambulance = { ...SPECS.van, L: 4.9, W: 1.9, livery: (x, y) => (y > 0.62 && y < 0.8 ? [0.8, 0.05, 0.04] : [0.96, 0.96, 0.96]),
   cab: { ...SPECS.van.cab, z0: -2.43, z1: -2.4, z2: 1.05, z3: 1.75, w0: 0.7, w1: 1.6 },
@@ -534,6 +538,11 @@ function details(G, s, stations, liveryPart) {
     G.add(BOX, P.black, 0, c.roof + 0.06, (c.z1 + c.z2) / 2, 0.6, 0.06, 0.24);
     G.add(BOX, { ...P.amber, c: [1, 0.85, 0.2], glow: 0.8 }, 0, c.roof + 0.16, (c.z1 + c.z2) / 2, 0.52, 0.14, 0.18);
   }
+  if (s.lalbatti) {   // v11: the red beacon light of an old government car
+    const zc = (c.z1 + c.z2) / 2;
+    G.add(CYL, P.trim, 0, c.roof + 0.04, zc, 0.13, 0.06, 0.13);
+    G.add(SPH, { ...P.tail, glow: 1 }, 0, c.roof + 0.13, zc, 0.11, 0.1, 0.11);
+  }
   if (s.beacon) {   // ambulance light bar + red cross panels
     G.add(BOX, P.trim, 0, c.roof + 0.05, c.z2 - 0.2, 1.3, 0.06, 0.3);
     G.add(BOX, { ...P.tail, glow: 0.9 }, -0.35, c.roof + 0.13, c.z2 - 0.2, 0.5, 0.1, 0.24);
@@ -637,6 +646,56 @@ function buildBoat() {
   G.add(BOX, { ...P.head, c: [0.2, 1, 0.3] }, 1.05, 1.0, 2.2, 0.1, 0.1, 0.1);
   G.add(BOX, P.tail, -1.05, 1.0, 2.2, 0.1, 0.1, 0.1);
   G.add(BOX, P.head, 0, 1.65, 0.85, 0.3, 0.12, 0.08);
+  return G.build();
+}
+
+// ---------- v11: village tractor (paint = body colour) ----------
+function buildTractor() {
+  const G = new Geo();
+  const wood = livery([0.16, 0.16, 0.17], 0.7, 0.1);
+  G.add(BOX, P.under, 0, 0.62, 0.2, 0.62, 0.3, 2.9);                                 // chassis
+  G.add(BOX, P.paint, 0, 1.02, 0.95, 0.8, 0.56, 1.5);                                // bonnet
+  G.add(BOX, P.paint, 0, 1.33, 0.95, 0.72, 0.08, 1.46);
+  G.add(BOX, P.grille, 0, 1.0, 1.71, 0.7, 0.46, 0.04);                               // grille
+  for (const sx of [-1, 1]) G.add(BOX, P.head, sx * 0.27, 1.18, 1.72, 0.16, 0.12, 0.04);
+  G.add(CYL, P.black, 0.3, 1.75, 1.25, 0.05, 0.85, 0.05);                            // exhaust pipe
+  G.add(CYL, P.chrome, 0.3, 2.2, 1.25, 0.065, 0.06, 0.065);
+  G.add(BOX, P.paint, 0, 1.12, -0.25, 0.86, 0.5, 0.9);                               // body under the seat
+  G.add(BOX, P.seat, 0, 1.45, -0.62, 0.5, 0.14, 0.46);                               // seat
+  G.add(BOX, P.seat, 0, 1.72, -0.86, 0.5, 0.42, 0.08);
+  G.add(CYL, P.black, 0, 1.68, 0.1, 0.18, 0.03, 0.18, -0.6, 0, 0);                   // steering wheel
+  G.add(CYL, P.black, 0, 1.45, 0.25, 0.025, 0.42, 0.025, -0.6, 0, 0);
+  for (const sx of [-1, 1]) {
+    G.add(BOX, P.paint, sx * 0.8, 1.5, -0.9, 0.48, 0.06, 1.25);                      // mudguards over the big wheels
+    G.add(BOX, P.paint, sx * 0.8, 1.2, -0.28, 0.48, 0.6, 0.06);
+  }
+  G.add(BOX, wood, 0, 0.75, -1.68, 0.5, 0.12, 0.3);                                  // hitch
+  G.add(BOX, P.tail, 0.36, 1.25, -1.36, 0.1, 0.08, 0.03);
+  G.add(BOX, P.tail, -0.36, 1.25, -1.36, 0.1, 0.08, 0.03);
+  return G.build();
+}
+
+// ---------- v11: camel cart (paint = the cart's colour; the camel pulls it) ----------
+function buildCamelCart() {
+  const G = new Geo();
+  const camel = livery([0.72, 0.55, 0.33], 0.85, 0), dark = livery([0.42, 0.3, 0.17], 0.85, 0), wood = livery([0.45, 0.3, 0.15], 0.8, 0);
+  // the camel (front)
+  G.add(BOX, camel, 0, 1.75, 1.45, 0.62, 0.62, 1.35);                                // body
+  G.add(SPH, camel, 0, 2.18, 1.4, 0.32, 0.3, 0.42);                                   // hump
+  G.add(BOX, camel, 0, 2.15, 2.25, 0.24, 0.24, 0.85, -0.85, 0, 0);                   // neck
+  G.add(BOX, camel, 0, 2.5, 2.62, 0.26, 0.26, 0.5);                                  // head
+  G.add(BOX, dark, 0, 2.48, 2.9, 0.2, 0.18, 0.1);
+  for (const sx of [-1, 1]) G.add(BOX, dark, sx * 0.09, 2.68, 2.5, 0.05, 0.1, 0.05);  // ears
+  for (const [lx, lz] of [[-0.2, 1.0], [0.2, 1.0], [-0.2, 1.9], [0.2, 1.9]]) G.add(BOX, camel, lx, 0.73, lz, 0.13, 1.46, 0.13);
+  G.add(BOX, livery([0.85, 0.12, 0.1], 0.8, 0), 0, 2.08, 1.45, 0.66, 0.12, 0.7);     // red saddle cloth
+  // shafts + cart (back)
+  for (const sx of [-1, 1]) G.add(BOX, wood, sx * 0.42, 1.0, 0.25, 0.07, 0.07, 1.9);
+  G.add(BOX, P.paint, 0, 0.95, -1.35, 1.55, 0.12, 2.4);                              // cart bed
+  for (const sx of [-1, 1]) G.add(BOX, P.paint, sx * 0.76, 1.18, -1.35, 0.06, 0.36, 2.4);
+  G.add(BOX, P.paint, 0, 1.18, -2.53, 1.55, 0.36, 0.06);
+  G.add(BOX, wood, 0, 1.12, -1.1, 1.3, 0.2, 0.9);                                   // sacks on the cart
+  G.add(BOX, P.tail, 0.6, 1.0, -2.57, 0.1, 0.08, 0.03);
+  G.add(BOX, P.tail, -0.6, 1.0, -2.57, 0.1, 0.08, 0.03);
   return G.build();
 }
 
@@ -779,6 +838,9 @@ function bodyGeometry(type, lo) {
 }
 function wheelDefs(type) {
   if (type === 'boat') return [];
+  if (type === 'tractor') return [{ x: 0.55, y: 0.4, z: 1.15, r: 0.4, w: 0.22, front: true }, { x: -0.55, y: 0.4, z: 1.15, r: 0.4, w: 0.22, front: true },
+    { x: 0.8, y: 0.72, z: -0.9, r: 0.72, w: 0.42 }, { x: -0.8, y: 0.72, z: -0.9, r: 0.72, w: 0.42 }];
+  if (type === 'camelcart') return [{ x: 0.86, y: 0.62, z: -1.3, r: 0.62, w: 0.12 }, { x: -0.86, y: 0.62, z: -1.3, r: 0.62, w: 0.12 }];
   if (type === 'auto') return [{ x: 0.001, y: 0.24, z: 1.0, r: 0.24, w: 0.14, front: true }, { x: 0.6, y: 0.24, z: -0.95, r: 0.24, w: 0.14 }, { x: -0.6, y: 0.24, z: -0.95, r: 0.24, w: 0.14 }];
   const s = SPECS[type], out = [];
   s.wheels.forEach((wh, i) => {
@@ -800,6 +862,9 @@ export function makeVehicle(type, colorHex, castShadow) {
   } else if (type === 'boat') {
     if (!geoCache.has('boat')) geoCache.set('boat', buildBoat());
     body = new THREE.Mesh(geoCache.get('boat'), carMaterial(colorHex));
+  } else if (type === 'tractor' || type === 'camelcart') {
+    if (!geoCache.has(type)) geoCache.set(type, type === 'tractor' ? buildTractor() : buildCamelCart());
+    body = new THREE.Mesh(geoCache.get(type), carMaterial(colorHex));
   } else {
     if (!SPECS[type]) type = 'sedan';
     const livered = !!SPECS[type].livery;
