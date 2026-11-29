@@ -18,7 +18,7 @@ import { Effects } from './weapons.js';
 import { Driving } from './driving.js';
 import { Platforms } from './platforms.js';
 import { buildStreetLife, buildWarehouse, Pickups, SpotLife, AmbientPerson } from './ambient.js';
-import { MISSIONS, CHAPTERS, MissionRunner, loadSave, writeSave, missionCar, targetOf, clockOf } from './missions.js';
+import { MISSIONS, CHAPTERS, MissionRunner, loadSave, writeSave, missionCar, targetOf, clockOf, dailyJob, dailyInfo, todayKey, DAILY_ID, DAILY_UNLOCK } from './missions.js';
 import { Director } from './director.js';
 import { Music } from './music.js';
 import { Rewards, RANKS, SHOP, DAILY, rankOf, rankProgress } from './rewards.js';
@@ -730,7 +730,7 @@ class Game {
   }
 
   startMission(id, opts = {}) {
-    const def = MISSIONS.find((m) => m.id === id);
+    const def = id === DAILY_ID ? dailyJob(opts.date) : MISSIONS.find((m) => m.id === id);   // v11: 0 = Aaj ka Kaam
     if (!def) { this.goMenu(); return; }
     // v10.3: started from the orange M in the city - he keeps the guns he picked up.
     const P = this.player, kit = opts.here ? { slots: { ...P.slots }, ammo: JSON.parse(JSON.stringify(P.ammo)), sights: new Set(P.sights), sightOf: { ...P.sightOf }, lastGun: P.lastGun } : null;
@@ -738,7 +738,7 @@ class Game {
     if (kit) { Object.assign(P, kit); P._weapon = 'fists'; }
     this.atmo.set(def.atmo || 'day', true);
     this.mission = new MissionRunner(this, def, opts);   // opts.fromAct: restart at a checkpoint
-    this.hud.setMission(`MISSION ${def.id} · ${def.title.toUpperCase()}`, '');
+    this.hud.setMission(def.daily ? def.title.toUpperCase() : `MISSION ${def.id} · ${def.title.toUpperCase()}`, '');
     this.enterPlay();
     this.mission.start();   // after enterPlay: a flashback can switch to cutscene mode
   }
@@ -763,6 +763,7 @@ class Game {
     this.hud.showBig('MISSION PASSED', '#ffc531', 2.5);
     this.music.passed();
     this.slowmo(1.2, 0.35);
+    if (def.daily) { this.dailyPassed(def, res); return; }
     const total = res.bonuses.reduce((a, b) => a + b[1], 0);
     const xpBefore = this.save.xp;
     this.save.coins += total;
@@ -785,6 +786,25 @@ class Game {
     }, 2200);
   }
 
+  // v11 Aaj ka Kaam: cash once a day; the story progress, stars and best times are not touched.
+  dailyPassed(def, res) {
+    const key = todayKey(), J = this.save.job || (this.save.job = { day: '', done: false, count: 0 });
+    const paidToday = J.day === key && J.done;
+    const bonuses = paidToday ? [['ALREADY DONE TODAY', 0]] : [['AAJ KA KAAM', def.reward], ['STARS BONUS', res.stars * 50]];
+    const total = bonuses.reduce((a, b) => a + b[1], 0), xpBefore = this.save.xp;
+    this.save.coins += total;
+    if (!paidToday) { J.day = key; J.done = true; J.count = (J.count || 0) + 1; this.rewards.addXP(60 + res.stars * 20); }
+    writeSave(this.save);
+    const R = this.mission.result || {}, took = Math.round(R.time || this.mission.elapsed);
+    const m = this.mission;
+    setTimeout(() => {
+      if (this.mission !== m) return;
+      this.dispatch.clear(false);
+      this.showResult(true, res.stars, paidToday ? 'Done again! The cash is paid once a day - new job tomorrow.' : `Today's job done - ₹${total.toLocaleString('en-IN')}! Come back tomorrow for a new one.`, def,
+        { ...res, bonuses, total, xpBefore, xpAfter: this.save.xp, time: took, target: R.target || targetOf(def), best: null, newBest: false, firstTime: true, clean: R.clean });
+    }, 2200);
+  }
+
   missionFailed(def, reason) {
     this.hud.showBig('MISSION FAILED', '#ff4a3d', 2.5);
     this.music.failed();
@@ -803,17 +823,17 @@ class Game {
     [...document.getElementById('result-stars').children].forEach((el, i) => el.classList.toggle('on', i < stars));
     document.getElementById('result-text').textContent = text;
     // v11: the result card - mission name, time against the target, best time, and SHARE ("Can you beat me?").
-    document.getElementById('result-name').textContent = def ? `MISSION ${def.id} · ${def.title}` : '';
+    document.getElementById('result-name').textContent = def ? (def.daily ? def.title : `MISSION ${def.id} · ${def.title}`) : '';
     const tEl = document.getElementById('result-time');
     if (passed && res && res.time != null) {
       const why = stars >= 3 ? '' : stars === 2 ? (res.clean === false ? 'Finish with no retry or mistakes for 3 stars' : '') : `Beat ${clockOf(res.target)} for 2 stars`;
       tEl.innerHTML = `TIME ${clockOf(res.time)} <span class="tgt">· TARGET ${clockOf(res.target)}</span>${res.newBest ? '<span class="newbest">NEW BEST!</span>' : res.best && !res.firstTime ? ` <span class="tgt">· BEST ${clockOf(res.best)}</span>` : ''}${why ? `<span class="why">${why}</span>` : ''}`;
     } else tEl.textContent = '';
-    this.lastShare = passed && res ? { id: def.id, title: def.title, time: res.time, stars } : null;
+    this.lastShare = passed && res ? { id: def.id, title: def.title, time: res.time, stars, daily: !!def.daily } : null;
     document.getElementById('result-share').classList.toggle('hidden', !this.lastShare);
     animateResult(this, passed, stars, res);
     const next = document.getElementById('btn-next');
-    next.classList.toggle('hidden', !passed || !MISSIONS.find((m) => m.id === def.id + 1));
+    next.classList.toggle('hidden', !passed || !!def.daily || !MISSIONS.find((m) => m.id === def.id + 1));
     this.lastDef = def;
     // Failed in act 2 or 3? Offer the checkpoint.
     const cp = this.checkpoint, cpBtn = document.getElementById('btn-retry-cp');
@@ -1260,6 +1280,10 @@ function updateMenu() {
   $('menu-story-sub').textContent = `${done} / ${MISSIONS.length} ${tr('done')} · ★ ${Object.values(s.stars).reduce((a, b) => a + b, 0)}`;
   $('continue-sub').textContent = `${tr('MISSION')} ${nm.id} · ${nm.title.toUpperCase()}`;
   $('menu-coins').textContent = s.coins.toLocaleString('en-IN');
+  // v11 Aaj ka Kaam: today's job on the menu (locked until mission 5 is passed, done = come back tomorrow)
+  const J = dailyInfo(), jobDone = !!(s.job && s.job.day === J.key && s.job.done), locked = (s.unlocked || 1) < DAILY_UNLOCK;
+  $('menu-job-sub').textContent = locked ? 'Unlocks after mission 5' : jobDone ? 'Done today ✓ · new job tomorrow' : `${J.title} · ₹${J.reward}`;
+  $('btn-job').classList.toggle('locked', locked); $('btn-job').classList.toggle('done', jobDone);
   $('menu-rank').textContent = RANKS[r].name;
   $('menu-xp-fill').style.width = Math.round(rankProgress(s.xp) * 100) + '%';
   $('menu-xp-text').textContent = r < RANKS.length - 1 ? `${s.xp} / ${RANKS[r + 1].xp} XP` : `${s.xp} XP · MAX RANK`;
@@ -1371,6 +1395,7 @@ $('set-gfx').addEventListener('change', saveSettings);
 
 $('btn-story').addEventListener('click', () => { renderMissionList(); game.showScreen('missions-screen'); });
 $('btn-free').addEventListener('click', () => game.startFreeRoam());
+$('btn-job').addEventListener('click', () => { if ((game.save.unlocked || 1) < DAILY_UNLOCK) { game.hud.toast('Aaj ka Kaam unlocks after mission 5'); return; } game.startMission(DAILY_ID); });
 // v10.7: every touch, key and return to the game wakes the sound up (phones can pause it at any time).
 const wakeAudio = () => game.audio.wake();
 for (const ev of ['pointerdown', 'touchstart', 'keydown']) document.addEventListener(ev, wakeAudio, { capture: true, passive: true });
@@ -1432,7 +1457,7 @@ function shareResult() {
   const r = game.lastShare;
   if (!r) return;
   const stars = '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
-  const text = `CITY THIEF · Mission ${r.id}: ${r.title}\n⏱ ${clockOf(r.time)}  ${stars}\nCan you beat me? Play City Thief: ${PLAY_URL}`;
+  const text = `CITY THIEF · ${r.daily ? r.title : `Mission ${r.id}: ${r.title}`}\n⏱ ${clockOf(r.time)}  ${stars}\nCan you beat me? Play City Thief: ${PLAY_URL}`;
   // (the Android app opens a link it does not own in WhatsApp; the PC app and browsers open a new window)
   const wa = () => { const url = waLink(text); try { if (window.AndroidTTS) location.href = url; else window.open(url, '_blank', 'noopener'); } catch (e) { /* nothing to open it with */ } };
   try {

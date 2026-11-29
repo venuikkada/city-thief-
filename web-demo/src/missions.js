@@ -10,6 +10,8 @@ import { LiveStream, ColorClouds, Rhythm } from './specials.js';
 import { moreMissions, INTROS } from './missions2.js';
 import { installActs, ACTS } from './acts.js';
 import { storyV11 } from './story11.js';
+import { dailyDef, dailyInfo, todayKey, DAILY_ID, DAILY_UNLOCK } from './daily11.js';
+export { dailyInfo, todayKey, DAILY_ID, DAILY_UNLOCK };
 import { part, mergeParts, BOX, vertexColorGlow } from './mesh.js';
 import { FOOT_TOP } from './world.js';
 import { dist, yawOf, pick } from './util.js';
@@ -1472,9 +1474,12 @@ MISSIONS.push(...moreMissions({
 for (const m of MISSIONS) if (!m.intro && INTROS[m.id]) m.intro = INTROS[m.id];
 // v11.0: the new mission list - new names, briefs, steps and one WOW moment each. The ids (1-76), chapters,
 // money and save data stay the same. "Keep" missions keep their job and get the new plan / getaway.
+const H11 = { place, act, say, wait, waitFor, goTo, getIn, loseCops, killGroup, collect, destroy, tail, hold, defuse, countdown, race, bossFight, speedBomb, driftChallenge,
+  cutscene, parkedCar, missionCar, gang, police, alive, allyFight, spawnRavi, AmbientPerson, CharacterRig, THREE, RACE_CPS, STUNT_CPS, GARAGE, CHAI, BAZAAR_ROAD, GOLD_DOOR, GOLD_CAR, START, NEAR_CAR, ColorClouds, Rhythm, LiveStream, WAREHOUSE };
+// v11 "Aaj ka Kaam": today's short job (id 0, not a story mission).
+export function dailyJob(date) { return dailyDef(H11, date || new Date()); }
 {
-  const V = storyV11({ place, act, say, wait, waitFor, goTo, getIn, loseCops, killGroup, collect, destroy, tail, hold, defuse, countdown, race, bossFight, speedBomb, driftChallenge,
-    cutscene, parkedCar, missionCar, gang, police, alive, allyFight, spawnRavi, AmbientPerson, CharacterRig, THREE, RACE_CPS, STUNT_CPS, GARAGE, CHAI, BAZAAR_ROAD, GOLD_DOOR, GOLD_CAR, START, NEAR_CAR, ColorClouds, Rhythm, LiveStream, WAREHOUSE });
+  const V = storyV11(H11);
   for (let i = 0; i < MISSIONS.length; i++) {
     const d = MISSIONS[i], v = V[d.id];
     if (!v) continue;

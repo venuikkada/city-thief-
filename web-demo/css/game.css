@@ -666,6 +666,8 @@ body.editing #btn-sight { display: flex !important; }
 .mode.story { background: linear-gradient(160deg, rgba(140, 92, 10, 0.94), rgba(36, 24, 6, 0.94)); border-color: rgba(255, 197, 49, 0.6); }
 .mode.story::after { background: var(--accent); } .mode.story i { opacity: 0.3; }
 .mode.free::after { background: var(--info); } .mode.shop::after { background: var(--good); }
+.mode.job { background: linear-gradient(160deg, rgba(170, 70, 10, 0.94), rgba(40, 16, 4, 0.94)); border-color: rgba(255, 140, 26, 0.6); }
+.mode.job::after { background: #ff8c1a; } .mode.job.locked { filter: grayscale(0.8) brightness(0.7); } .mode.job.done small { color: #7dff8a; }
 .mode:hover, .mode:active { transform: translateY(-3px); border-color: var(--accent); }
 .lobby-bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .lobby-bottom .menu-row { margin: 0; gap: 6px; }
