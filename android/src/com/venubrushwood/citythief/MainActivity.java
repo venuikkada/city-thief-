@@ -2,6 +2,7 @@ package com.venubrushwood.citythief;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
@@ -99,6 +100,9 @@ public class MainActivity extends Activity {
             @Override
             public void onInit(int status) {
                 if (status != TextToSpeech.SUCCESS) return;
+                // v10.7: the voice plays like game sound (not as an assistant/announcement), so the phone does
+                // not turn the game's sound down or off while Vikram speaks.
+                try { tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()); } catch (Exception e) { /* old phone */ }
                 int r = tts.setLanguage(new Locale("en", "IN"));
                 if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.UK);
                 pickVoices();
@@ -204,7 +208,7 @@ public class MainActivity extends Activity {
         if (id == null || !id.startsWith("u")) return;
         final String n = id.substring(1);
         runOnUiThread(new Runnable() {
-            @Override public void run() { web.evaluateJavascript("window.__ttsDone && window.__ttsDone(" + n + ")", null); }
+            @Override public void run() { web.evaluateJavascript("window.__ttsDone && window.__ttsDone(" + n + "); window.__wakeAudio && window.__wakeAudio();", null); }
         });
     }
 
@@ -313,6 +317,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        web.evaluateJavascript("window.__wakeAudio && window.__wakeAudio();", null);   // v10.7: the game's sound wakes up again
         hideBars();
         synchronized (langVoices) { langVoices.clear(); }   // a voice may have been downloaded meanwhile
     }

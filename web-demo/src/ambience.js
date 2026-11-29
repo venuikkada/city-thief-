@@ -20,6 +20,9 @@ const CAR_HEAR = 30;   // metres: passing cars are heard this far
 export class Ambience {
   constructor(game) { this.game = game; this.ready = false; this.timers = { horn: 10, bird: 2, crow: 12, dog: 15, radio: 6, bell: 45 }; this.duckK = 1; }
 
+  // v10.7: the sound engine was rebuilt: make the layers again in the new one (next update).
+  reset() { this.ready = false; this.smp = null; this.carV = null; this.wasInside = undefined; this.duckK = 1; }
+
   init() {
     const A = this.game.audio, ctx = A.ctx;
     this.A = A; this.ctx = ctx;
@@ -209,7 +212,7 @@ export class Ambience {
     T(this.fan, inside ? 0.045 : 0);
     // Ducking: a gunshot / blast (audio.duck) or someone talking pushes the background down for a
     // moment - fast down, slowly back up.
-    const talk = g.voice && g.voice.enabled !== false && g.voice.speaking ? 0.55 : 0;   // v10.4: his voice stays clear
+    const talk = g.voice && g.voice.enabled !== false && g.voice.speaking ? 0.3 : 0;   // v10.4: his voice stays clear (v10.7: gentler, the game stays audible)
     if (g.music && g.music.voiceDuck) g.music.voiceDuck(talk > 0);
     const duck = 1 - Math.max(talk, A.duckLevel ? A.duckLevel(now) : 0);
     if (Math.abs(duck - this.duckK) > 0.002) { this.duckG.gain.setTargetAtTime(duck, now, duck < this.duckK ? 0.03 : 0.6); this.duckK = duck; }

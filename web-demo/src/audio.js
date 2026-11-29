@@ -187,7 +187,43 @@ export class GameAudio {
     this.enabled = true;
     this.lastHorn = 0;
     this.makeReverb();
-    this.loadSamples();
+    if (this.samplesReady && Object.keys(this.buf).length) this.startLoops();   // a rebuild: the sounds are decoded already
+    else this.loadSamples();
+  }
+
+  // ---------- v10.7: the sound never stays dead ----------
+  // Phones can pause or stop a web game's sound (another app, a call, the voice engine, the app in the
+  // background, headphones). Every touch and every return to the game wakes it up again.
+  wake() {
+    const c = this.ctx;
+    if (!c || c.state === 'running' || c.state === 'closed') return;
+    try { const r = c.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* fine */ }
+  }
+  // The phone stopped the sound engine for good: build a new one (the decoded sounds are kept).
+  rebuild() {
+    const old = this.ctx, keep = this.buf, ready = this.samplesReady;
+    try { if (old && old.close) old.close().catch(() => {}); } catch (e) { /* fine */ }
+    this.ctx = null; this.enabled = false; this.loops = {}; this.lastShot = {};
+    this.heliLP = null; this.engFilter2 = null; this.reverbIn = null; this.reverbOut = null; this.rainGain = null;
+    this.heliV = undefined; this.rainLevel = undefined; this.duckEnd = 0; this.duckAmt = 0;
+    this.buf = keep; this.samplesReady = ready;
+    this.start();
+    if (this.engineOn) { this.engineOn = false; this.engine(true); }
+    this.rebuilds = (this.rebuilds || 0) + 1;
+    if (this.onRebuild) this.onRebuild();
+  }
+  // Every frame while playing: the sound clock must move. Not running -> wake it; dead for ~4 s -> rebuild.
+  watchdog() {
+    const c = this.ctx;
+    if (!c || !this.enabled) return;
+    const now = performance.now();
+    if (!this.wdT) { this.wdT = now; this.wdCT = c.currentTime; return; }
+    if (now - this.wdT < 1400) return;
+    const moved = c.currentTime - this.wdCT;
+    if (c.state !== 'running') { this.wake(); this.deadN = (this.deadN || 0) + 1; }
+    else this.deadN = moved < 0.25 ? (this.deadN || 0) + 1 : 0;
+    if (this.deadN >= 3 && !(typeof document !== 'undefined' && document.hidden)) { this.deadN = 0; this.rebuild(); }
+    this.wdT = now; this.wdCT = this.ctx ? this.ctx.currentTime : 0;
   }
 
   // Short burst of filtered noise (used for shots, impacts, crashes).
@@ -309,6 +345,7 @@ export class GameAudio {
   // distance = metres to the nearest chasing police car (Infinity = none).
   update(sirenDistance) {
     if (!this.enabled) return;
+    this.watchdog();   // v10.7
     const target = sirenDistance === Infinity ? 0 : Math.max(0, 0.16 * (1 - sirenDistance / 120));
     const s = this.loops.siren;
     if (s) s.g.gain.setTargetAtTime(target * 1.6, this.ctx.currentTime, 0.2);
@@ -319,7 +356,7 @@ export class GameAudio {
   footstep(volume, surface = 'hard', run = false) {
     if (!this.enabled) return;
     const name = surface === 'sand' ? 'step_sand' : surface === 'water' ? 'step_water' : surface === 'tile' ? 'step_tile' : run ? 'step_run' : 'step_hard';
-    if (this.play(name, { vol: Math.min(1, volume * (surface === 'sand' ? 1.7 : 1.45)), vary: 0.1 })) return;
+    if (this.play(name, { vol: Math.min(1, volume * (surface === 'sand' ? 2.1 : 1.8)), vary: 0.1 })) return;   // v10.7: a little louder (easy to hear on a phone)
     const ctx = this.ctx, t = ctx.currentTime;
     const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
     const f = ctx.createBiquadFilter();
@@ -476,5 +513,6 @@ export class GameAudio {
 
   setMuted(muted) {
     if (this.master) this.master.gain.value = muted ? 0 : 0.7;
+    if (!muted) this.wake();   // v10.7: back to the game = the sound is awake
   }
 }

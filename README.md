@@ -101,6 +101,14 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   Hindu temple bells, police radio. A street-echo reverb, a little random pitch (no two shots the same) and
   left / right panning. The old made-in-code sounds still play until the files load. How the files were made: `tools/sfx/`
   (trim, clean, level, slice footsteps, seamless loops).
+- **v10.7: the game's sound can never stay silent:** on some phones the sound (footsteps, driving, guns)
+  went silent - Android can pause or stop a web game's sound (the phone's voice engine speaking, another app,
+  a call, the app going to the background). Now every touch, key press and return to the game wakes the sound
+  up; a watchdog checks the sound clock every 1.4 s and, if the phone stopped the sound engine, builds a new
+  one by itself (the decoded sounds are kept; music and background start again). In the Android app, Vikram's
+  voice plays as game sound (not as an announcement, so the phone does not turn the game down), and after each
+  line the game's sound is woken up. Vikram's voice now ducks the music / background more gently, footsteps are
+  2 dB louder, and Settings has a TEST SOUND button (gunshot, footsteps, horn, and what to do if it is silent).
 - **v10.6: missions 1-5 are EASY (about 5-10 minutes each):** new players learn the game there, so:
   no goons at the meeting in missions 1-2 (one to practise on in 3-5), no extra set-piece fight, a shorter
   preparation (2 bags / 1 lookout / 2 photos), no ambush on the road, normal-strength enemies on the job,

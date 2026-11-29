@@ -169,6 +169,8 @@ class Game {
     this.director = new Director(this, missionCar);                     // the city makes crazy things happen (v9.6)
     this.loot = new Loot(this); this.loot.placeCity();                  // guns and scopes lying around, like PUBG (v9.7)
     this.ambience = new Ambience(this);     // far-away city hum, passing cars, birds, crickets, sea, police radio, shop fans
+    // v10.7: the phone stopped the sound engine and a new one was built: music and background start again in it.
+    this.audio.onRebuild = () => { this.music.restart(); this.music.setEnabled(!!settings.music); this.ambience.reset(); this.audio.setMuted(!settings.sound || this.mode === 'paused'); };
 
     const n = COUNTS[quality];
     this.spawnTraffic(n.cars, n.police);
@@ -1291,6 +1293,23 @@ $('set-gfx').addEventListener('change', saveSettings);
 
 $('btn-story').addEventListener('click', () => { renderMissionList(); game.showScreen('missions-screen'); });
 $('btn-free').addEventListener('click', () => game.startFreeRoam());
+// v10.7: every touch, key and return to the game wakes the sound up (phones can pause it at any time).
+const wakeAudio = () => game.audio.wake();
+for (const ev of ['pointerdown', 'touchstart', 'keydown']) document.addEventListener(ev, wakeAudio, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeAudio(); });
+window.addEventListener('focus', wakeAudio);
+window.__wakeAudio = wakeAudio;   // the Android app calls it after the phone's voice speaks and when the app comes back
+// TEST SOUND (settings): a gunshot, footsteps and a car horn - and what to do if nothing is heard.
+$('btn-testsound').addEventListener('click', () => {
+  const A = game.audio;
+  A.start(); A.wake();
+  if (A.master) A.master.gain.value = 0.7;
+  A.gunshot('pistol', 1);
+  setTimeout(() => A.footstep(0.4, 'hard', false), 450); setTimeout(() => A.footstep(0.4, 'hard', false), 800); setTimeout(() => A.horn(1, true), 1200);
+  setTimeout(() => { if (A.master) A.master.gain.value = !settings.sound || game.mode === 'paused' ? 0 : 0.7; }, 2400);
+  const st = A.ctx ? A.ctx.state : 'none';
+  $('testsound-note').textContent = !settings.sound ? 'SOUND is OFF above - turn it ON.' : st === 'running' ? 'Playing: a gunshot, footsteps, a horn. Nothing? Turn up the phone\'s MEDIA volume.' : 'The phone paused the sound - tap TEST SOUND again.';
+});
 // A soft tick on every menu button.
 document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.big-btn,.mode,.play-btn,.mini-btn,.back-btn,.icon-btn,.mcard,.buy,.time-row button')) game.audio.click(); }, true);
 // PLAY: carry on with the story (the first open mission not finished yet).
@@ -1335,7 +1354,7 @@ $('btn-skip').addEventListener('click', () => { if (game.intro) game.intro.skip(
 const SITE_URL = 'https://worldly-mediumturquoise-anteater-68.hostingersite.com';
 const PLAY_URL = /^https?:$/.test(location.protocol) && !/appassets|localhost/.test(location.host) ? location.origin : SITE_URL;
 const waLink = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
-$('btn-feedback').href = waLink(`CITY THIEF feedback (v10.6)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
+$('btn-feedback').href = waLink(`CITY THIEF feedback (v10.7)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
 $('btn-share').href = waLink(`Play CITY THIEF - a free 3D Indian crime game by Venu Brushwood. 76 missions, police chases, walk into any shop. No download needed: ${PLAY_URL}`);
 
 // ---------- App: install, full screen, offline (v8) ----------

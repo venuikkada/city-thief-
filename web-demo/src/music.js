@@ -55,7 +55,7 @@ export class Music {
 
   // v9.9: just walking around the music stays soft in the background (like GTA / PUBG on foot);
   // missions, chases and fights play it full.
-  vol() { return this.enabled ? 0.55 * (this.level === 0 ? 0.5 : 1) * (this.vd ? 0.4 : 1) : 0; }
+  vol() { return this.enabled ? 0.55 * (this.level === 0 ? 0.5 : 1) * (this.vd ? 0.6 : 1) : 0; }
   // v10.4: softer while Vikram speaks, so his words are clear.
   voiceDuck(on) {
     if (!!on === !!this.vd) return;
@@ -67,6 +67,12 @@ export class Music {
     if (this.out) this.out.gain.setTargetAtTime(this.vol(), this.ctx.currentTime, 0.2);
   }
 
+  // v10.7: the sound engine was rebuilt (the phone stopped it): start again in the new one.
+  restart() {
+    if (this.timer) clearInterval(this.timer);
+    this.started = false; this.timer = null;
+    this.start();
+  }
   // 0..3, changes at the next bar so the beat never stumbles.
   setLevel(n) { this.want = n; }
 
