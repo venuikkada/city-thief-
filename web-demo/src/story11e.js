@@ -175,7 +175,7 @@ export function chapter6(H) {
               if (sp > 4 && lat > 4) gain += dt * 16;               // a hard swerve throws the goons off balance
               if (decel > 5 && prev > 5) gain += dt * 18;           // so does a hard brake
               m.vars.fight = Math.min(100, m.vars.fight + gain);
-              while (m.vars.out < Math.min(3, Math.floor(m.vars.fight / 33.4))) throwOut(g, m);
+              while (m.vars.out < Math.min(3, Math.floor(m.vars.fight * 3 / 100 + 1e-6))) throwOut(g, m);   // 33 / 66 / 100 -> 1 / 2 / 3
               g.hud.setProgress(`PASSENGERS vs GOONS · ${m.vars.out} / 3 thrown out`, m.vars.fight / 100, '#ffc531');
               return m.vars.out >= 3;
             },

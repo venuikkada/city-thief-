@@ -276,12 +276,12 @@ export function chapter8(H) {
           const b = $('disguise-badge'); b.textContent = 'PLAYING AS: INSPECTOR MEERA'; b.classList.remove('hidden');
           g.hud.showBig('MEANWHILE... INSPECTOR MEERA', '#5ab4ff', 2.2);
           parkedCar(g, m, 'police', 0xffffff, -108, 104, PI / 2, 'jeep');
-          missionCar(g, m, 'van', 0xc9ccd1, { mode: 'tail', name: 'crew', speed: 12, dest: { x: 187.5, z: -112.5 }, health: 400 }, { node: true, x: -60, z: 77.25, hx: 1, hz: 0 });
+          missionCar(g, m, 'van', 0xc9ccd1, { mode: 'tail', name: 'crew', speed: 12, dest: { x: 187.5, z: -147.75 }, destDir: { x: 1, z: 0 }, health: 400 }, { node: true, x: -60, z: 77.25, hx: 1, hz: 0 });
         }),
         say([['MEERA', 'Vikram\'s crew. Always one step ahead of us... and always the Commissioner\'s enemies. Why?']]),
         getIn('jeep', 'Get in your police jeep - you are Inspector Meera (walk up, tap ENTER)'),
         tail('crew', 10, 75, 'Tail the crew van to their base - not too close, not too far'),
-        act((g, m) => { const c = m.vars.crew; c.parked = true; c.hold = true; g.hud.showBig('THEIR BASE: THE OLD PRINTING PRESS', '#5ab4ff', 1.6); }),
+        act((g, m) => { const c = m.vars.crew; c.parked = true; c.hold = true; g.hud.showBig('THEIR BASE: THE OLD PRINTING PRESS', '#5ab4ff', 1.6); g.hud.toast('The van stopped by the printing press - search the courtyard on foot'); }),
         collect('ev', [[184, -118], [190, -106], [195, -116]], 'Search the printing press: find the 3 files (on foot)', { type: 'intel', car: false }),
         say([['MEERA', 'Payments... to Rana, to Neta, to Kapoor, to Chhota Babu. Every one signed by... the COMMISSIONER?']], true),
         act((g) => { g.slowmo(1.4, 0.3); g.hud.showBig('THE COMMISSIONER IS CORRUPT', '#ff4438', 2.6); g.audio.thunder(0.4); }),
