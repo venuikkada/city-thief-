@@ -101,6 +101,12 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   Hindu temple bells, police radio. A street-echo reverb, a little random pitch (no two shots the same) and
   left / right panning. The old made-in-code sounds still play until the files load. How the files were made: `tools/sfx/`
   (trim, clean, level, slice footsteps, seamless loops).
+- **v10.8: Vikram shouts what to do when the police corner him:** surrounded (3+ cops within 15 m, or a cop
+  grabbed him): a big SURROUNDED! and, loud and at once in the player's language, "Surrounded! Run into any
+  building, throw a bomb and fire!" (not again for 35 s). The police helicopter watching him (its spotlight on
+  him, or right above): "POLICE HELICOPTER ABOVE!" and "The police helicopter is watching you from above! Escape
+  from the red circle!" - again every 45 s while it stays. Both lines in English and all 9 Indian languages.
+  `Docs/MISSION_GUIDE.html`: what Vikram has to do in each of the 76 missions, act by act (made from the code).
 - **v10.7: the game's sound can never stay silent:** on some phones the sound (footsteps, driving, guns)
   went silent - Android can pause or stop a web game's sound (the phone's voice engine speaking, another app,
   a call, the app going to the background). Now every touch, key press and return to the game wakes the sound

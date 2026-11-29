@@ -664,6 +664,40 @@ class Game {
     if (o) setTimeout(() => { if (!this.mission && this.mode === 'play') this.voice.hint(howGuide('free').lines[1]); }, 1800);
   }
 
+  // v10.8: the police surround Vikram (3+ cops close, or one grabbed him): he SHOUTS what to do - run into
+  // any building, throw a bomb and fire - in the player's language, with a big message (not again for 35 s).
+  surroundCheck(dt) {
+    const P = this.player, D = this.dispatch;
+    this.surT = (this.surT || 0) - dt;
+    if (this.surT > 0 || P.dead || P.inCar || !D.active || D.responding || this.mode !== 'play') return;
+    let n = 0;
+    for (const o of this.officers) if (!o.dead && !o.inactive && !o.gang && Math.hypot(o.x - P.x, o.z - P.z) < 15) n++;
+    if (n < 3 && !(D.arrestT > 0)) return;
+    this.surT = 35;
+    const line = howLine('surrounded');
+    this.hud.showBig(tr('SURROUNDED!') || 'SURROUNDED!', '#ff4438', 1.8);
+    this.hud.toast(line);
+    this.audio.duck(0.6, 3.5);   // the background goes down: the line is loud and clear
+    this.voice.shout(line);
+  }
+
+  // v10.8: the police helicopter watches him (its spotlight on him, or right above): Vikram says it loud -
+  // "the police helicopter is watching you from above, escape from the red circle" - and again every 45 s.
+  heliCheck(dt) {
+    const P = this.player, H = this.dispatch.heli;
+    this.heliT = (this.heliT || 0) - dt;
+    if (!H || H.leaving) { if (!H) this.heliSeen = false; return; }
+    if (this.heliT > 0 || P.dead || this.mode !== 'play') return;
+    const watching = (H.sees && H.sees()) || Math.hypot(H.x - P.x, H.z - P.z) < 60;
+    if (!watching || this.surT > 30) return;   // (he just shouted "surrounded": wait a moment)
+    this.heliT = 45;
+    if (!this.heliSeen) { this.heliSeen = true; this.hud.showBig('POLICE HELICOPTER ABOVE!', '#ffb020', 1.6); }
+    const line = howLine('helicopter');
+    this.hud.toast(line);
+    this.audio.duck(0.5, 3.5);
+    this.voice.shout(line);
+  }
+
   // v10.3: after a mission (or leaving one from the pause menu): keep exploring right here.
   continueFree() {
     const P = this.player;
@@ -1073,6 +1107,8 @@ class Game {
     P.update(dt, input, this.camera3p.yaw);
     this.camera3p.update(dt, input.look);
     this.dispatch.update(dt);
+    this.surroundCheck(dt);   // v10.8
+    this.heliCheck(dt);       // v10.8
     if (this.mission) this.mission.update(dt);
     this.hud.update(dt);
 
@@ -1354,7 +1390,7 @@ $('btn-skip').addEventListener('click', () => { if (game.intro) game.intro.skip(
 const SITE_URL = 'https://worldly-mediumturquoise-anteater-68.hostingersite.com';
 const PLAY_URL = /^https?:$/.test(location.protocol) && !/appassets|localhost/.test(location.host) ? location.origin : SITE_URL;
 const waLink = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
-$('btn-feedback').href = waLink(`CITY THIEF feedback (v10.7)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
+$('btn-feedback').href = waLink(`CITY THIEF feedback (v10.8)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
 $('btn-share').href = waLink(`Play CITY THIEF - a free 3D Indian crime game by Venu Brushwood. 76 missions, police chases, walk into any shop. No download needed: ${PLAY_URL}`);
 
 // ---------- App: install, full screen, offline (v8) ----------
