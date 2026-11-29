@@ -1153,7 +1153,7 @@ function renderMissionList() {
       const st = game.save.stars[m.id] || 0;
       const card = document.createElement('div');
       card.className = 'mcard' + (locked ? ' locked' : '');
-      card.innerHTML = `<div class="num">${m.id}</div><div><div class="t">${m.title}${locked ? ' &#128274;' : ''}</div><div class="d">${locked ? 'Finish the mission before to unlock.' : m.brief}</div></div>
+      card.innerHTML = `<div class="num">${m.id}</div><div><div class="t">${m.title}${locked ? ' &#128274;' : ''}${m.id <= 5 ? ' <span class="easy">EASY · 5-10 MIN</span>' : ''}</div><div class="d">${locked ? 'Finish the mission before to unlock.' : m.brief}</div></div>
         <div class="s">${[0, 1, 2].map((i) => `<span class="${i < st ? '' : 'off'}">&#9733;</span>`).join('')}<div class="cash">&#8377;${m.reward.toLocaleString('en-IN')}</div></div>`;
       if (!locked) card.addEventListener('click', () => game.startMission(m.id));
       list.appendChild(card);
@@ -1335,7 +1335,7 @@ $('btn-skip').addEventListener('click', () => { if (game.intro) game.intro.skip(
 const SITE_URL = 'https://worldly-mediumturquoise-anteater-68.hostingersite.com';
 const PLAY_URL = /^https?:$/.test(location.protocol) && !/appassets|localhost/.test(location.host) ? location.origin : SITE_URL;
 const waLink = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
-$('btn-feedback').href = waLink(`CITY THIEF feedback (v10.5)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
+$('btn-feedback').href = waLink(`CITY THIEF feedback (v10.6)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
 $('btn-share').href = waLink(`Play CITY THIEF - a free 3D Indian crime game by Venu Brushwood. 76 missions, police chases, walk into any shop. No download needed: ${PLAY_URL}`);
 
 // ---------- App: install, full screen, offline (v8) ----------

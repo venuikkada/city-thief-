@@ -67,7 +67,7 @@ const ACTS = {
     end: ['RAVI', 'ravi', 'We made it, bhai. But they will come back with everything they have.'] },
   5: { meet: ['promenade', 'SUNNY', 'm_red', ['Rana\'s men put roadblocks everywhere.', 'Photograph their cameras so we know the safe roads.'], 'Smile for the camera, Rana.'],
     prep: [{ t: 'scout', n: 3 }], site: 'the old warehouse', heat: 0, stash: ['parkE', 'docks'], loot: 'the getaway car', twist: 'gangcars',
-    end: ['SUNNY', 'm_red', 'You lost three stars? Bhai, you drive like me. Come race on Marine Drive!'] },
+    end: ['SUNNY', 'm_red', 'You lost all those police? Bhai, you drive like me. Come race on Marine Drive!'] },
   6: { meet: ['promenade', 'SUNNY', 'm_red', ['Tonight\'s race pays big money.', 'Tune my coupe at Ravi\'s garage first. Twenty seconds on the lift.'], 'Let\'s make it fly.'],
     prep: [{ t: 'tune', at: 'garage', sec: 18, label: 'TUNING THE ENGINE' }], site: 'the race start on Marine Drive', heat: 2, stash: ['chai', 'garage'], loot: 'the prize money',
     end: ['SUNNY', 'm_red', 'Bad news: it was Pappu who tipped off the police. He hangs around the bazaar.'] },
@@ -745,12 +745,14 @@ function stashStep(A, H, id) {
     start: (g, m) => {
       phase = 0; backupDone = false; A = A0;
       const X = m.vars.extra || {};
-      if (!A.twist) A = { ...A, twist: id % 2 ? 'gangcars' : 'ambush' };   // v9.5: every safehouse run has a fight
+      if (id <= 5) A = { ...A, twist: null };   // v10.6: easy missions - no trap at the safehouse
+      else if (!A.twist) A = { ...A, twist: id % 2 ? 'gangcars' : 'ambush' };   // v9.5: every safehouse run has a fight
       m.vars.needBackup = !!X.backup;
       const P = g.player;
       const keys = A.stash.concat(['garage', 'hideout', 'chai', 'press', 'promenade']);
       const cand = keys.map((k) => spot(g, k));
-      s = cand.find((c) => dist(c.x, c.z, P.x, P.z) > 120) || cand.sort((a, b) => dist(b.x, b.z, P.x, P.z) - dist(a.x, a.z, P.x, P.z))[0];
+      const far = id <= 5 && id !== 3 ? 60 : 120;   // v10.6: easy missions - a nearer safehouse (mission 3 is short anyway)
+      s = cand.find((c) => dist(c.x, c.z, P.x, P.z) > far) || cand.sort((a, b) => dist(b.x, b.z, P.x, P.z) - dist(a.x, a.z, P.x, P.z))[0];
       m.vars.stash = s;
       const r = K.person(g, m, s.x, s.z, Math.random() * PI * 2, rig, { gesture: 'wait' });
       r.calm = true; m.vars.receiver = r;
@@ -843,7 +845,7 @@ function actStep(n, def) {
         // The job: its own clock, timer and set-up (as the mission was before).
         if (m.vars.contact && !m.vars.contact.follower) { m.vars.contact.remove(); m.vars.contact = null; }
         m.elapsed = 0; m.timeLeft = null;
-        if (def.timer) m.timer(Math.round(def.timer * 0.92));
+        if (def.timer) m.timer(Math.round(def.timer * (m.easy ? 1.5 : 0.92)));   // v10.6: easy missions - 50% more time
         if (def.setup) def.setup(g, m);
         g.say([['VIKRAM', pick(['Okay. Time for the job.', 'Chalo, let\'s do this.', 'Focus, Vikram. This is it.'])]]);
       }
@@ -882,6 +884,7 @@ function restoreStep(def, n) {
 // Too fast? The getaway gets harder so that every mission lasts at least ~5 minutes:
 // more police stars, men waiting at the safehouse, or the safehouse is burned (go to a backup one).
 function getawayExtras(m) {
+  if (m.easy) return { heat: 0, ambush: false, backup: false };   // v10.6: easy missions stay easy
   const left = 300 - m.totalElapsed;
   return { heat: left > 0 ? 2 : 0, ambush: left > 100, backup: left > 170 };
 }
@@ -893,18 +896,22 @@ function buildSteps(def, A, core, m, H) {
   const site = { x: S[0], z: S[1] };
   const out = [];
   const who = A.meet[1];
+  // v10.6: missions 1-5 are EASY (new players learn the game there): about 5-10 minutes each - a calm meeting,
+  // one short preparation, no extra fights on the way, at most 1 police star after the job, a near safehouse.
+  const easy = def.id <= 5;
   if (from <= 1) {
     const [at, , rig, lines, vik] = A.meet;
     out.push(actStep(1, def));
     // Vikram's place, next to the chai stall - or (v10.3 free world) right where he started the mission in the city.
     out.push({ kind: 'act', start: (g, m) => { const h = m.here; if (h) g.placePlayer(h.x, h.z, h.yaw); else g.placePlayer(6.6, 19.5, -PI / 2); }, update: () => true });
     // v9.5: EVERY mission starts with goons at the meeting (more of them in later chapters).
-    const trouble = 2 + (def.id > 30 ? 1 : 0) + (def.id > 60 ? 1 : 0);
+    const trouble = easy ? (def.id <= 2 ? 0 : 1) : 2 + (def.id > 30 ? 1 : 0) + (def.id > 60 ? 1 : 0);   // easy: none / one goon to practise on
     out.push(meetStep({ at, who, rig, trouble, lines: [['VIKRAM', `${who.includes('DADI') ? 'Namaste Dadi.' : who === 'RAVI' ? 'Ravi bhai!' : 'Namaste.'}`], ...lines.map((l) => [who, l]), ['VIKRAM', vik]] }));
     // The mission's own preparation, then its set piece (a stolen car is always driven to the job last).
     const U = { free, freeOffRoad, ring, onRoad, H };
-    const sp = setPieceStep(def.id, site, U);
-    const preps = [...A.prep.filter((p) => p.t !== 'ride'), ...(sp ? [{ t: 'set' }] : []), ...A.prep.filter((p) => p.t === 'ride')];
+    const sp = easy ? null : setPieceStep(def.id, site, U);
+    const preps = [...A.prep.filter((p) => p.t !== 'ride'), ...(sp ? [{ t: 'set' }] : []), ...A.prep.filter((p) => p.t === 'ride')]
+      .map((p) => (easy && p.n > 1 && !(def.id === 3 && p.t === 'lookouts') ? { ...p, n: p.n - 1 } : p));   // easy: 2 bags / 2 photos (mission 3 keeps its 2 lookouts: it was too short)
     for (const p of preps) {
       if (p.t === 'set') out.push(sp);
       else if (p.t === 'gear') out.push(gearStep(p, A));
@@ -921,14 +928,14 @@ function buildSteps(def, A, core, m, H) {
         lines: [['VIKRAM', p.price ? `Here, ${p.price} rupees. Talk.` : 'Quick, tell me.'], [p.who, p.line]] }));
     }
     // v9.5: an ambush on the road to the job - unless the set piece was already a big fight (v9.7: variety).
-    const amb = ['hold', 'arms', 'rescue'].includes(setPieceKind(def.id)) ? null : { cars: def.id > 30 ? 2 : 1, thugs: 2 + (def.id > 50 ? 1 : 0) };
+    const amb = easy || ['hold', 'arms', 'rescue'].includes(setPieceKind(def.id)) ? null : { cars: def.id > 30 ? 2 : 1, thugs: 2 + (def.id > 50 ? 1 : 0) };
     out.push(siteStep(site, A.site, amb, H));
   }
   if (from === 2) out.push(restoreStep(def, 2));
   if (from <= 2) { out.push(actStep(2, def)); out.push(...core(m)); }
   if (from === 3) out.push(restoreStep(def, 3));
   out.push(actStep(3, def));
-  out.push(heatStep(A.heat));
+  out.push(heatStep(easy ? Math.min(1, A.heat) : A.heat));
   out.push(stashStep(A, H, def.id));
   return out;
 }

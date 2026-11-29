@@ -461,7 +461,7 @@ export const MISSIONS = [
   },
   {
     id: 4, title: 'Warehouse Shootout', brief: 'The police followed you to the warehouse. Fight them off with Ravi. Use the crates as cover!',
-    reward: 900, par: [70, 120], next: 'Three stars and the whole police force is coming...',
+    reward: 900, par: [70, 120], next: 'The whole police force is coming...',
     setup: (g, m) => { m.holdStars = true; },
     watch: (g, m, dt) => allyFight(g, m, g.ravi, dt),
     steps: () => [
@@ -469,23 +469,23 @@ export const MISSIONS = [
       act((g, m) => { g.player.giveWeapon('smg', 120); g.player.weapon = 'smg'; g.ravi = m.track(spawnRavi(g)); g.ravi.x = -40; g.ravi.z = 33; }),
       say([['RAVI', 'Police! They followed you! Take cover behind the crates!']]),
       wait(1.6),
-      act((g, m) => { g.dispatch.setStars(3); police(g, m, [[-47.67, 15], [-27.33, 15], [-47.67, 18], [-27.33, 18]], { group: 'w1' }); }),
+      act((g, m) => { g.dispatch.setStars(2); police(g, m, [[-47.67, 15], [-27.33, 15], [-47.67, 18], [-27.33, 18]], { group: 'w1' }); }),   // v10.6: 2 stars (easy)
       killGroup('w1', 'Defeat the police raid'),
       say([['RAVI', 'More are coming from the back lanes!']]),
-      act((g, m) => police(g, m, [[-59, 25], [-16, 25], [-59, 50], [-16, 50]], { group: 'w2', swat: true })),
+      act((g, m) => police(g, m, [[-59, 25], [-16, 25], [-37.5, 52]], { group: 'w2', swat: true })),   // v10.6: 3 SWAT, not 4 (easy)
       killGroup('w2', 'Stop the SWAT team'),
       say([['RAVI', 'That is all of them. Now we MUST get out of here!']], true),
     ],
   },
   {
-    id: 5, title: 'Getaway', brief: 'Three stars and the whole police force is coming. Get to the getaway car and lose them!',
+    id: 5, title: 'Getaway', brief: 'The whole police force is coming. Get to the getaway car and lose them!',
     reward: 1500, timer: 180, par: [90, 140], next: 'Ravi\'s cousin Sunny races on Marine Drive...',
     steps: () => [
       place(-35, 30, PI),
       act((g, m) => { g.player.giveWeapon('smg', 90); g.ravi = m.track(spawnRavi(g)); parkedCar(g, m, 'suv', 0x1d1e22, -35, 2.25, -PI / 2, 'car'); }),
       say([['RAVI', 'The black SUV is outside on the main road. GO! I will meet you later.']]),
       wait(1.2),
-      act((g) => g.dispatch.setStars(3)),
+      act((g) => g.dispatch.setStars(2)),   // v10.6: 2 stars (easy)
       getIn('car', 'Get to the black getaway SUV (yellow marker)'),
       loseCops('Lose the police! Get out of the red search circle and stay out of sight'),
     ],
@@ -1184,7 +1184,8 @@ export class MissionRunner {
     this.game = game; this.def = def;
     // v8: missions run in three acts (plan, job, getaway). fromAct = restart at a checkpoint.
     this.fromAct = opts.fromAct || 1; this.act = 0; this.totalElapsed = 0; this.clockT = 0;
-    this.challenge = def.acts ? 1.25 : 1;   // the job is harder than before
+    this.easy = def.id <= 5;   // v10.6: missions 1-5 are easy (about 5-10 minutes): see acts.js
+    this.challenge = def.acts && !this.easy ? 1.25 : 1;   // the job is harder than before (not in the easy missions)
     this.elapsed = 0; this.timeLeft = null; this.done = false;
     this.vars = {}; this.ents = []; this.objectiveText = '';
     this.stats = { kills: 0, heads: 0, hurt: 0, stunts: 0, drift: 0 };
@@ -1196,7 +1197,7 @@ export class MissionRunner {
     if (def.intro && !game.noIntros && this.fromAct <= 1) {
       let done = false;
       this.steps.unshift({
-        start: (g) => { done = false; g.playIntro(def.intro, () => { done = true; g.hud.card(`MISSION ${def.id}`, def.title.toUpperCase(), def.brief); }); },
+        start: (g) => { done = false; g.playIntro(def.intro, () => { done = true; g.hud.card(`MISSION ${def.id}${def.id <= 5 ? ' · EASY · ABOUT 5-10 MIN' : ''}`, def.title.toUpperCase(), def.brief); }); },
         update: () => done,
       });
       this.hasIntro = true;
@@ -1275,7 +1276,7 @@ export class MissionRunner {
       this.ents.push(e);
       if (e.rig && !e.isOfficer && e.noInteract === undefined && !e.missionTalk) e.noInteract = true;
       // Harder jobs: enemies take more hits and hit harder (bosses even more).
-      if (e.isOfficer && this.def.acts && this.act === 2 && !e.boosted && (e.gang || e.forceHostile || e.boss)) {
+      if (e.isOfficer && this.def.acts && this.act === 2 && !this.easy && !e.boosted && (e.gang || e.forceHostile || e.boss)) {
         e.boosted = true;
         const k = e.boss ? 1.5 : 1.35;
         e.health = e.maxHealth = Math.round(e.maxHealth * k); e.dmgMul = (e.dmgMul || 1) * 1.2;
@@ -1296,7 +1297,7 @@ export class MissionRunner {
 
   start() {
     const g = this.game, d = this.def;
-    if (!this.hasIntro) g.hud.card(`MISSION ${d.id}`, d.title.toUpperCase(), d.brief);
+    if (!this.hasIntro) g.hud.card(`MISSION ${d.id}${this.easy ? ' · EASY · ABOUT 5-10 MIN' : ''}`, d.title.toUpperCase(), d.brief);
     if (!d.acts) {   // three-act missions start their timer and set-up when the job (act 2) starts
       if (d.timer) this.timer(d.timer);
       if (d.setup) d.setup(g, this);

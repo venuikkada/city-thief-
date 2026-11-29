@@ -101,6 +101,12 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   Hindu temple bells, police radio. A street-echo reverb, a little random pitch (no two shots the same) and
   left / right panning. The old made-in-code sounds still play until the files load. How the files were made: `tools/sfx/`
   (trim, clean, level, slice footsteps, seamless loops).
+- **v10.6: missions 1-5 are EASY (about 5-10 minutes each):** new players learn the game there, so:
+  no goons at the meeting in missions 1-2 (one to practise on in 3-5), no extra set-piece fight, a shorter
+  preparation (2 bags / 1 lookout / 2 photos), no ambush on the road, normal-strength enemies on the job,
+  Vikram takes 40% less damage, 50% more time on the job's clock, at most 1 police star after the job (no
+  "too fast" extra heat), a nearer safehouse and no trap there; missions 4 and 5 at 2 stars (mission 4's
+  second wave 3 SWAT, not 4). The story list and the mission card show "EASY · 5-10 MIN".
 - **v10.5: the police helicopter no longer drowns everything:** it was half volume even 110 m away and nonstop
   overhead. Now it fades fast with distance (silent beyond ~180 m), is softer overall (hovering 20 m away: 12 dB
   quieter), sounds dull when far, goes down under gunshots and Vikram's voice, and is muffled inside shops.

@@ -242,6 +242,7 @@ export class Player {
   takeDamage(amount, fromX, fromZ, src) {
     if (this.dead || this.game.godMode) return;
     amount *= TOUGH;                   // Vikram is tough: he does not go down after a few hits
+    const m0 = this.game.mission; if (m0 && m0.easy) amount *= 0.6;   // v10.6: missions 1-5 are easy - he takes 40% less damage
     if (this.dive && !this.dive.land) amount *= 0.25;   // hard to hit in the middle of a dive
     if (this.inCar) amount *= 0.45;   // the car body protects you a bit
     if (this.armor > 0) { const a = Math.min(this.armor, amount * 0.7); this.armor -= a; amount -= a; }
