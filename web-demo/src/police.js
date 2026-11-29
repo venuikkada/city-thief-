@@ -297,7 +297,7 @@ export class Dispatch {
     const m = g.mission;
     if (!this.raidsOn || P.inCar || P.dead || g.mode !== 'play' || (m && m.def.noRaids) || g.time - this.raidAt < 20) return;
     const B = g.world.insideBlock(this.lastX, this.lastZ);
-    if (!B || !g.world.insideBlock(P.x, P.z)) { this.raidWait = 0; return; }
+    if (!B || !g.world.insideBlock(P.x, P.z) || P.y > 3) { this.raidWait = 0; return; }   // (v11.1: up on a roof he is not hiding in a yard)
     // A couple of seconds off the street (seen or not) and the raid team is on its way.
     this.raidWait = (this.raidWait || 0) + 1;
     if (this.raidWait < 3) return;

@@ -683,7 +683,7 @@ export class Interiors {
     this.t -= dt;
     if (this.t > 0) return;
     this.t = 0.25;
-    this.current = this.open.find((it) => P.x > it.room.x0 && P.x < it.room.x1 && P.z > it.room.z0 && P.z < it.room.z1) || null;
+    this.current = this.open.find((it) => P.y < FOOT_TOP + it.D.ceil && P.x > it.room.x0 && P.x < it.room.x1 && P.z > it.room.z0 && P.z < it.room.z1) || null;   // (up on its roof is not inside)
     g_indoors(g, !!this.current && !P.inCar);
     // Close far buildings (all of them when driving, except the one he is in).
     for (const it of [...this.open]) {

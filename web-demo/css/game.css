@@ -973,3 +973,7 @@ body.editing #btn-bomb { display: flex !important; }
 #hud.car #btn-special { bottom: 250px; }
 @media (max-height: 430px) { #btn-special { bottom: 168px; width: 66px; height: 66px; } #hud.car #btn-special { bottom: 205px; } }
 body.editing #btn-special { display: flex !important; }
+
+/* v11: JUMP shows CLIMB / LEAP when it will climb a building or leap to the next roof (PUBG style) */
+#btn-jump.hint { background: rgba(255, 197, 49, 0.55); border-color: #ffe08a; box-shadow: 0 0 14px rgba(255, 197, 49, 0.75); }
+#btn-jump.hint span { font-weight: 900; }

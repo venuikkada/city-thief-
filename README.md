@@ -127,6 +127,16 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   A result card with SHARE ("Can you beat me?"), retry from the checkpoint of each act, and "Aaj ka Kaam": a
   short daily job (chase, delivery, pickpocket or race) that changes with the date. "v11.0" and "Created by
   Venu Brushwood" on the title screen. Race countdowns no longer roll the car backwards.
+- **v11.1: PUBG-style building moves, voice and reminders fixed:** JUMP facing a low building, shop or wall
+  (up to about 3 floors) = CLIMB it and stand on the roof; on a roof, JUMP at the edge = LEAP to the next roof
+  (gaps up to 8.5 m, a little slow-motion on big gaps). The JUMP button shows what it will do (JUMP / CLIMB /
+  LEAP, glowing yellow). Walk off any roof to drop down (no damage, a pro landing) - the ledge grab used to pull
+  you back up so you could never get down. Next to a shop door the climb now lands on the real roof, not on a
+  thin wall. Too high: "Too high to climb here". Up on a roof the police in the street no longer "surround" you
+  and no "police raid" starts; standing on a shop roof is not "inside the shop". Voice: never silent because of
+  a voice object the browser refuses; when the phone has no voice for your language it says how to install
+  it; reminders come at the normal pace when you stand still, even with police about. New spoken task line for
+  the rooftop runs, and help lines (all 10 languages) for 27 new kinds of steps that only had a generic line.
 - **v10.8: Vikram shouts what to do when the police corner him:** surrounded (3+ cops within 15 m, or a cop
   grabbed him): a big SURROUNDED! and, loud and at once in the player's language, "Surrounded! Run into any
   building, throw a bomb and fire!" (not again for 35 s). The police helicopter watching him (its spotlight on

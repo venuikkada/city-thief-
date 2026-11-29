@@ -175,7 +175,7 @@ export class Voice {
     // and the Hinglish lines stay as text. No voice for it on this device: silent (Settings says how to get it).
     const lang = o.lang || 'en';
     if (lang !== getLang()) return false;
-    if (lang !== 'en' && !this.langOk()) return false;
+    if (lang !== 'en' && !this.langOk()) { if (!this.noVoiceTold && this.game.hud && this.game.mode === 'play') { this.noVoiceTold = true; try { this.game.hud.toast('No voice for your language on this phone - install it: phone Settings > Languages > Text-to-speech (the mission text still shows)', 6); } catch (e) { /* */ } } return false; }
     const prio = o.prio ?? 1, now = performance.now();
     if (this.cur && this.speaking && prio <= this.cur.prio) {
       // Busy: small talk waits its turn (a greeting, then the answer); old lines are dropped.
@@ -211,7 +211,8 @@ export class Voice {
       const u = new SpeechSynthesisUtterance(clean);
       const V = lang === 'en' ? this.voices : this.lv;
       const v = c.sex === 'f' ? V.f : c.sex === 'n' ? V.n : V.m;
-      if (v) { u.voice = v; u.lang = v.lang; } else u.lang = langTag(lang);
+      u.lang = (v && v.lang) || langTag(lang);
+      if (v) { try { u.voice = v; } catch (e) { /* some browsers refuse the voice object: the language alone still speaks */ } }
       u.pitch = pitch; u.rate = rate; u.volume = this.game.settingsVolume ?? 1;
       u.onend = () => { if (this.cur && this.cur.id === id) this.done(); };
       u.onerror = () => { if (this.cur && this.cur.id === id) this.done(); };
@@ -287,7 +288,8 @@ export class Voice {
     const m = g.mission;
     if (this.pendingObj) {
       this.objDelay -= dt;
-      if (this.objDelay <= 0 && !g.hud.subQueue.length && g.hud.subT <= 0 && !this.speaking) {
+      const subsBusy = getLang() === 'en' ? (g.hud.subQueue.length || g.hud.subT > 0) : false;   // v11: (other languages: story lines are text only - do not wait for them)
+      if (this.objDelay <= 0 && !subsBusy && !this.speaking) {
         const raw = this.pendingObj, x = objectiveToSpeech(raw), n = this.pendingStep || 0;
         this.pendingObj = null; this.pendingStep = 0;
         if (m && !m.done) {
@@ -307,9 +309,11 @@ export class Voice {
     // Reminder: nothing changed for a while (and he is not busy fighting or driving fast).
     if (!m || m.done || !m.objectiveText) { this.idleT = 0; return; }
     const P = g.player;
-    const busy = g.dispatch.stars > 0 || g.hud.progressOn || (P.inCar && g.driving.speed > 6) || Math.hypot(P.vx || 0, P.vz || 0) > 3.5;
+    const sp = Math.hypot(P.vx || 0, P.vz || 0);
+    const busy = (g.dispatch.stars > 0 && sp > 1) || (P.inCar && g.driving.speed > 6) || sp > 3.5;   // (v11.1: standing still = stuck, even with police about: remind at the normal pace)
     this.idleT += busy ? dt * 0.35 : dt;
-    if (this.idleT > 24 + this.reminders * 12 && this.reminders < 3 && !g.hud.subQueue.length && g.hud.subT <= 0 && !this.speaking) {
+    const subsWait = getLang() === 'en' ? (g.hud.subQueue.length || g.hud.subT > 0) : g.hud.subQueue.length > 0;
+    if (this.idleT > 22 + this.reminders * 12 && this.reminders < 3 && !subsWait && !this.speaking) {
       const x = objectiveToSpeech(m.objectiveText);
       // v10.4: every language - Vikram says the reminder (and the text); from the 2nd reminder on he also
       // says HOW to do it (the first line of the task's guide).

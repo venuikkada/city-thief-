@@ -9,7 +9,7 @@ export class Platforms {
   add(o) {
     const p = {
       x: o.x, z: o.z, w: o.w, d: o.d, top: o.top, bottom: o.bottom ?? o.top - (o.thick ?? 0.6), solid: o.solid !== false,
-      move: o.move || null, mesh: o.mesh || null, meshY: o.meshY ?? 0, riders: [], dx: 0, dz: 0, dy: 0, tag: o.tag || null,
+      move: o.move || null, mesh: o.mesh || null, meshY: o.meshY ?? 0, riders: [], dx: 0, dz: 0, dy: 0, tag: o.tag || null, free: !!o.free,   // free: a roof made for climbing (removed when far)
     };
     this.bounds(p);
     this.list.push(p);
@@ -57,6 +57,9 @@ export class Platforms {
     for (const p of this.list) {
       if (y > p.top + 0.05 || y < p.top - 0.75) continue;
       if (o.x < p.x0 - r - 0.35 || o.x > p.x1 + r + 0.35 || o.z < p.z0 - r - 0.35 || o.z > p.z1 + r + 0.35) continue;
+      // only a jump TOWARD it is caught: walking off a roof edge on purpose lets you drop down
+      const nx = Math.max(p.x0, Math.min(o.x, p.x1)) - o.x, nz = Math.max(p.z0, Math.min(o.z, p.z1)) - o.z;
+      if ((nx || nz) && (o.vx || 0) * nx + (o.vz || 0) * nz <= 0) continue;
       o.x = Math.max(p.x0 + r * 0.6, Math.min(p.x1 - r * 0.6, o.x)); o.z = Math.max(p.z0 + r * 0.6, Math.min(p.z1 - r * 0.6, o.z));
       return p;
     }

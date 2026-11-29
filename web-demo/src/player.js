@@ -11,6 +11,7 @@ import { clamp, lerp, moveTowards, rotateTowards, yawOf, DEG, pushOutOfBox, angl
 import { CharacterRig, strafeYaw, twistTo } from './characters.js';
 import { WEAPONS, WEAPON_ORDER, SIGHTS, SIGHT_ORDER, makeGunRig, setGunSight, castShot } from './weapons.js';
 import { placeGun } from './police.js';
+import { FOOT_TOP } from './world.js';
 
 const _dir = new THREE.Vector3(), _aim = new THREE.Vector3(), _muz = new THREE.Vector3(), _hp = new THREE.Vector3(), _hd = new THREE.Vector3(), _to = new THREE.Vector3();
 const _bp = new THREE.Vector3(), _bx = new THREE.Vector3(), _by = new THREE.Vector3(), _bz = new THREE.Vector3(), _bm = new THREE.Matrix4();
@@ -34,6 +35,7 @@ export class Player {
     this.health = 100; this.armor = 0; this.lastHurt = -99;
     this.punchCd = 0; this.punchT = 0; this.punchAt = null;   // hand fight (FIGHT button)
     this.dive = null; this.rollT = 0; this.rollDir = 1; this.bombs = 3; this.throwT = 0; this.throwCd = 0;   // crazy moves (v9.5)
+    this.climbWall = null; this.leapTo = null; this.jumpHint = null; this.hintT = 0; this.roofT = 0;   // v11 PUBG-style: climb buildings, leap roof to roof
     this.lastGrounded = 0; this.lastJumpPress = -99;
     // Real-life speeds (m/s), like GTA: walk, jog (full push), sprint (push past the ring / sprint lock / Shift).
     this.walkSpeed = 1.55; this.jogSpeed = 3.4; this.sprintSpeed = 5.9; this.crouchSpeed = 1.3; this.aimSpeed = 1.9; this.hipSpeed = 2.6;
@@ -285,6 +287,7 @@ export class Player {
       return;
     }
     if (this.dead) { this.rig.update(dt, 0); return; }
+    if (this.climbWall) { this.updateWallClimb(dt); return; }   // v11: climbing a building wall
     if (this.punchCd > 0) this.punchCd -= dt;
     if (this.punchT > 0) this.punchT -= dt;
     if (this.throwT > 0) this.throwT -= dt;
@@ -371,9 +374,16 @@ export class Player {
     }
 
     if (this.grounded) this.lastGrounded = t;
-    if (on && input.jumpPressed && !this.dive && !(this.rollT > 0)) {
-      if (this.aiming && this.grounded && !this.carrying) this.startDive(wx, wz, camYaw, wl > 0.001);
-      else this.lastJumpPress = t;
+    if (on && input.jumpPressed && !this.dive && !(this.rollT > 0) && !this.leapTo) {
+      // v11 PUBG-style: JUMP at a low building = climb it; at a roof edge = leap to the next roof; else a jump.
+      const jt = this.grounded && !this.carrying && !this.crouching ? this.jumpTarget() : null;
+      if (jt && jt.kind === 'climb') this.startWallClimb(jt);
+      else if (jt && jt.kind === 'leap') this.startLeap(jt);
+      else if (this.aiming && this.grounded && !this.carrying && strength > 0.5) this.startDive(wx, wz, camYaw, wl > 0.001);   // (aiming + moving)
+      else {
+        this.lastJumpPress = t;
+        if (jt && jt.kind === 'high' && g.time - (this.highTipT ?? -99) > 8) { this.highTipT = g.time; g.hud.toast('Too high to climb here - try a lower building (or a ladder)'); }
+      }
     }
     if (t - this.lastJumpPress <= 0.12 && t - this.lastGrounded <= 0.12) {
       this.lastJumpPress = -99;
@@ -384,6 +394,10 @@ export class Player {
     // v11: standing on a moving platform (train roof, cable car, giant wheel): it carries him along.
     const PL = g.platforms, plOn = PL && PL.list.length;
     if (plOn && this.plat && PL.list.includes(this.plat)) { this.x += this.plat.dx; this.z += this.plat.dz; if (this.grounded) this.y += this.plat.dy; }
+    if (this.leapTo) {   // v11: a roof-to-roof leap flies straight to the next roof
+      const L = this.leapTo; L.t += dt; this.vx = L.vx; this.vz = L.vz;
+      if ((this.grounded && L.t > 0.12) || L.t > L.T + 1.5) { this.leapTo = null; if (this.grounded) { try { g.audio.land(0.8); g.camera3p.shake(0.18); } catch (e) { /* no sound */ } } }
+    }
     const sx = this.x, sz = this.z;
     this.x += this.vx * dt; this.z += this.vz * dt;
     this.vy = Math.max(this.vy - 22 * dt, -40);
@@ -411,6 +425,7 @@ export class Player {
     this.plat = null;
     if (plOn) { const pp = PL.under(this.x, this.z, this.y); if (pp && pp.top > ground) { ground = pp.top; this.plat = pp; } }   // v11: rooftops, steps, decks
     if (this.y <= ground && !this.grounded && this.vy < -6 && !this.dive) g.audio.land(Math.min(1, -this.vy / 13));   // feet hit the ground after a jump / fall
+    if (this.y <= ground && !this.grounded && this.vy < -13 && !this.dive) { this.crouchBlend = 1; try { g.camera3p.shake(Math.min(0.6, -this.vy / 40)); g.audio.thump(0.3, 70, 0.15); } catch (e) { /* */ } }   // v11: a big drop - land like a pro (no damage)
     if (this.y <= ground) { this.y = ground; if (this.vy < 0) this.vy = 0; this.grounded = true; }
     else this.grounded = this.y - ground < 0.02 && this.vy <= 0;
     if (this.dive) {
@@ -461,7 +476,123 @@ export class Player {
     if (on && (w.auto ? input.fire : input.firePressed)) this.fire();
 
     this.regen(dt);
+    // v11: what JUMP does here shows on the button (JUMP / CLIMB / LEAP); roofs next to his roof become standable.
+    this.hintT -= dt;
+    if (this.hintT <= 0) {
+      this.hintT = 0.25;
+      const jt = on && this.grounded && !this.carrying && !this.crouching ? this.jumpTarget() : null;
+      this.jumpHint = jt && (jt.kind === 'climb' || jt.kind === 'leap') ? jt.kind : null;
+      if (this.jumpHint !== this.shownHint) {
+        this.shownHint = this.jumpHint;
+        try { const bj = document.getElementById('btn-jump'), sp = bj && bj.querySelector('span'); if (sp) sp.textContent = this.jumpHint === 'climb' ? 'CLIMB' : this.jumpHint === 'leap' ? 'LEAP' : 'JUMP'; if (bj) bj.classList.toggle('hint', !!this.jumpHint); } catch (e) { /* no HUD */ }
+      }
+    }
+    this.roofT -= dt;
+    if (this.roofT <= 0 && g.platforms) {
+      this.roofT = 0.5;
+      const PL = g.platforms;
+      if (this.plat && this.plat.tag === 'roof' && this.y > 2) this.roofsNear();
+      else if (this.y < 1.5) for (const q of [...PL.list]) if (q.free && Math.hypot(q.x - this.x, q.z - this.z) > 70) PL.remove(q);
+    }
     this.sync(dt, this.armed && (firingStance || input.fire));
+  }
+
+  // ---------- v11 PUBG-style building moves ----------
+  // The building box at (x, z): the tallest one there (big boxes like the sea are not buildings to climb).
+  // activeOnly: only boxes that block right now (an opened shop's thin walls, not its door gap). Otherwise an
+  // opened shop counts as its whole box (switched off while it is open), so its roof is the full roof.
+  buildingAt(x, z, activeOnly = false) {
+    let best = null;
+    this.game.world.near('b', x, z, x, z, (b) => {
+      if (b.carOnly || x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || b.x1 - b.x0 >= 120 || b.z1 - b.z0 >= 120) return false;
+      if (b.off && (activeOnly || b.i !== undefined)) return false;
+      if (!best || b.h > best.h + 0.3 || (b.h > best.h - 0.3 && (b.x1 - b.x0) * (b.z1 - b.z0) > (best.x1 - best.x0) * (best.z1 - best.z0))) best = b;
+      return false;
+    });
+    return best;
+  }
+  // The platform on a building's roof (made when needed, so any low roof can be climbed and walked on).
+  roofOf(b) {
+    const PL = this.game.platforms, top = FOOT_TOP + b.h + 0.05, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    return PL.list.find((q) => !q.move && Math.abs(q.top - top) < 0.35 && cx >= q.x0 && cx <= q.x1 && cz >= q.z0 && cz <= q.z1)
+      || PL.add({ x: cx, z: cz, w: b.x1 - b.x0, d: b.z1 - b.z0, top, thick: 1.5, solid: false, tag: 'roof', free: true });
+  }
+  // On a roof: the roofs of the buildings around (not much higher, not too far below) become standable.
+  roofsNear() {
+    const A = this.plat, R = 18, near = [];
+    this.game.world.near('b', this.x - R, this.z - R, this.x + R, this.z + R, (b) => {
+      if (b.i !== undefined || b.carOnly || b.x1 - b.x0 >= 120 || b.z1 - b.z0 >= 120 || b.h > 26 || (b.x1 - b.x0) * (b.z1 - b.z0) < 2) return false;
+      const dx = Math.max(b.x0 - this.x, 0, this.x - b.x1), dz = Math.max(b.z0 - this.z, 0, this.z - b.z1);
+      const top = FOOT_TOP + b.h + 0.05;
+      if (dx * dx + dz * dz <= R * R && top < A.top + 2.2 && top > A.top - 9) near.push(b);
+      return false;
+    });
+    for (const b of near) this.roofOf(b);
+  }
+  // What would JUMP do here? { kind: 'leap' | 'climb' | 'high', ... } or null (a normal jump).
+  jumpTarget() {
+    const g = this.game, PL = g.platforms;
+    if (this.inCar || !PL || (g.interiors && g.interiors.current)) return null;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), A = this.plat;
+    // CLIMB: a wall right in front that is higher than a jump - a low building, a shop, a wall - from the street or from a roof
+    if (!(A && A.move)) {
+      let wx = 0, wz = 0, w = null;
+      for (const s of [0.45, 0.65, 0.85, 1.05]) { wx = this.x + fx * s; wz = this.z + fz * s; w = this.buildingAt(wx, wz, true); if (w) break; }
+      const top = w ? FOOT_TOP + w.h + 0.05 : 0;
+      if (w && top - this.y >= 0.6) {
+        if (top - this.y > 11.6) return { kind: 'high', b: w };
+        const b = this.buildingAt(wx, wz);   // an opened shop: climb onto its whole roof, not the thin wall by the door
+        return { kind: 'climb', b: b && Math.abs(b.h - w.h) < 0.3 ? b : w, top };
+      }
+    }
+    // LEAP: on a roof / deck near its edge, with another roof ahead across a gap (up to 8.5 m)
+    if (A && !A.move && this.y > 1.5) {
+      let out = -1;
+      for (let s = 0.4; s <= 11.2; s += 0.4) {
+        const qx = this.x + fx * s, qz = this.z + fz * s;
+        if (qx >= A.x0 && qx <= A.x1 && qz >= A.z0 && qz <= A.z1) { if (s > 3.2) return null; continue; }   // not at the edge yet
+        if (out < 0) out = s;
+        const gap = s - out;
+        if (gap < 1.0) continue;                 // a small step is just walking
+        if (gap > 8.5) break;
+        let B = PL.list.find((q) => q !== A && !q.move && qx >= q.x0 && qx <= q.x1 && qz >= q.z0 && qz <= q.z1 && q.top < A.top + 2.2 && q.top > A.top - 9);
+        if (!B) { const b = this.buildingAt(qx, qz); if (b && b.h <= 26) { const top = FOOT_TOP + b.h + 0.05; if (top < A.top + 2.2 && top > A.top - 9) B = this.roofOf(b); } }
+        if (B) return { kind: 'leap', p: B, x: clamp(qx + fx * 1.4, B.x0 + 0.6, B.x1 - 0.6), z: clamp(qz + fz * 1.4, B.z0 + 0.6, B.z1 - 0.6), y: B.top, gap };
+      }
+    }
+    return null;
+  }
+  startWallClimb(jt) {
+    const g = this.game, b = jt.b, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), h = jt.top - this.y;
+    this.climbWall = { t: 0, T: 0.45 + h * 0.11, x0: this.x, z0: this.z, y0: this.y, top: jt.top, p: this.roofOf(b), yaw: this.yaw,
+      x1: clamp(this.x + fx * 1.6, b.x0 + Math.min(0.6, (b.x1 - b.x0) / 2), b.x1 - Math.min(0.6, (b.x1 - b.x0) / 2)),
+      z1: clamp(this.z + fz * 1.6, b.z0 + Math.min(0.6, (b.z1 - b.z0) / 2), b.z1 - Math.min(0.6, (b.z1 - b.z0) / 2)) };
+    this.aiming = false; this.vx = this.vz = this.vy = 0; this.speed = 0; this.lastJumpPress = -99;
+    try { g.audio.thump(0.25, 140, 0.08); } catch (e) { /* no sound */ }
+    if (h > 3 && !g.climbTipDone) { g.climbTipDone = true; g.hud.toast('PUBG style: JUMP at a low building = CLIMB it. On a roof, JUMP at the edge = LEAP to the next roof!', 4); }
+  }
+  updateWallClimb(dt) {
+    const C = this.climbWall, g = this.game;
+    C.t += dt;
+    const k = Math.min(1, C.t / C.T), up = Math.min(1, k / 0.82), over = Math.max(0, (k - 0.82) / 0.18);
+    this.x = C.x0 + (C.x1 - C.x0) * over; this.z = C.z0 + (C.z1 - C.z0) * over;
+    this.y = C.y0 + (C.top - C.y0) * (1 - (1 - up) * (1 - up));
+    this.vx = this.vz = this.vy = 0; this.speed = 0; this.yaw = C.yaw; this.grounded = false; this.crouching = k < 0.95;
+    if (k < 0.85 && Math.floor(C.t / 0.3) !== Math.floor((C.t - dt) / 0.3)) { try { g.audio.footstep(0.35, 'hard', false); } catch (e) { /* no sound */ } }
+    if (k >= 1) {
+      this.climbWall = null; this.crouching = false;
+      this.y = C.top + 0.02; this.vy = 0; this.grounded = true; this.lastGrounded = g.time; this.plat = C.p;
+      try { g.audio.land(0.5); } catch (e) { /* no sound */ }
+    }
+    this.sync(dt, false);
+  }
+  startLeap(jt) {
+    const g = this.game, dx = jt.x - this.x, dz = jt.z - this.z, d = Math.hypot(dx, dz), T = clamp(0.42 + d / 12, 0.55, 1.05);
+    this.leapTo = { t: 0, T, vx: dx / T, vz: dz / T };
+    this.vy = (jt.y - this.y + 0.5 * 22 * T * T) / T; this.grounded = false; this.lastGrounded = -99; this.lastJumpPress = -99;
+    this.yaw = Math.atan2(dx, dz); this.aiming = false; this.crouching = false;
+    try { if (g.music.whoosh) g.music.whoosh(); g.audio.thump(0.2, 160, 0.06); } catch (e) { /* no sound */ }
+    if (jt.gap > 2.5) g.slowmo(0.4, 0.55);
   }
 
   // BULLET-TIME DIVE: AIM + JUMP. He throws himself through the air (the way you push, or sideways),
