@@ -327,11 +327,12 @@ export class Car {
     if (byPlayer) this.lastHitByPlayer = this.game.time;
     if (this.health <= 0 && !this.wrecked) {
       this.wrecked = true; this.hold = true; this.pursuing = false;
-      this.burnT = this.fastBurn ? 0.7 : 3.2;
+      // v10.9: HIS car burns longer (6 s): time to hear Vikram's warning and jump out.
+      this.burnT = this.playerControlled ? 6 : this.fastBurn ? 0.7 : 3.2;
       if (this.isPolice) this.state = 'patrol';
       if (this.onWrecked) this.onWrecked();
     }
-    if (this.wrecked && this.health < -70 && this.burnT > 0.3) this.burnT = 0.3;   // shot a lot more: it blows now
+    if (this.wrecked && this.health < -70 && this.burnT > 0.3 && !this.playerControlled) this.burnT = 0.3;   // shot a lot more: it blows now
   }
 
   explode() {
@@ -354,10 +355,11 @@ export class Car {
     if (this.health < 45) {
       this.smokeT = (this.smokeT || 0) - dt;
       if (this.smokeT <= 0) {
-        this.smokeT = this.wrecked ? 0.06 : 0.15;
+        const crit = this.health <= 15;   // v10.9: about to blow - thick black smoke (you can SEE the danger)
+        this.smokeT = this.wrecked ? 0.06 : crit ? 0.09 : 0.15;
         const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
         const ex = this.x + fx * (this.halfL - 0.6), ez = this.z + fz * (this.halfL - 0.6), ey = 1.2 + (this.y || 0);
-        this.game.fx.smoke(ex, ey, ez, this.wrecked);
+        this.game.fx.smoke(ex, ey, ez, this.wrecked || crit);
         if (this.wrecked && !this.exploded) this.game.fx.carFire(ex, ey - 0.3, ez);
       }
     }

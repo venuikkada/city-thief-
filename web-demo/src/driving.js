@@ -7,8 +7,12 @@
 // anti-spin help, drifts, kerbs, ramps and jumps, crashes, burst tyres, police ramming, cars on fire.
 // Bonus cash: drifts, near misses, stunt jumps.
 // Indian cars are right-hand drive: you get out on the right side.
+// v10.9 TOUGH CARS: one accident takes only a small bite of the car (a bump 1.5%, a real crash 3.3%, the
+// hardest 5%), so a car lasts about 20-30 crashes. Vikram warns before it blows: badly damaged (35% left),
+// about to explode (15%), and ON FIRE - GET OUT (a 6 second countdown).
 import { AmbientPerson } from './ambient.js';
 import { dist, clamp, moveTowards, pushOutOfBox } from './util.js';
+import { howLine } from './i18n.js';
 
 const SPEC = {
   hatchback: { accel: 8, top: 31, grip: 9, wheelBase: 2.4, mass: 1, lat: 15 },
@@ -44,7 +48,7 @@ export class Driving {
   nearestCar(px, pz) {
     let best = null, bd = Infinity;
     for (const c of this.game.cars) {
-      if (c.inactive || c.exploded || c.sinking) continue;
+      if (c.inactive || c.exploded || c.sinking || c.wrecked) continue;   // (not into a burning car)
       if (Math.abs(c.x - px) > 8 || Math.abs(c.z - pz) > 8) continue;
       const d = dist(px, pz, c.x, c.z) - c.halfL;
       if (d < 1.6 && d < bd) { bd = d; best = c; }
@@ -66,6 +70,7 @@ export class Driving {
     car.mesh.rotation.order = 'YXZ';
     this.steer = 0; this.air = false; this.driftPts = 0;
     this.spec = SPEC[car.type] || SPEC.sedan;
+    car.warnLvl = 0; this.fireSec = -1;   // v10.9: a car that is already badly damaged: he says so at once
     P.inCar = true; P.mesh.visible = false; P.gunMesh.visible = false;
     P.aiming = false; P.crouching = false;
     if (g.controls.sprintLock) g.controls.cancelSprintLock();
@@ -120,6 +125,7 @@ export class Driving {
       if (g.rewards) g.rewards.event('BAIL OUT', 200, 10);
       car.coastV = v; this.coasting = (this.coasting || []).filter((c) => c !== car); this.coasting.push(car);
     }
+    if (car.wrecked && !car.exploded && !(P.rollT > 0)) g.hud.showBig('RUN!', '#ff4438', 1.4);   // v10.9: out of the burning car
     if (g.mission && g.mission.onExitCar) g.mission.onExitCar(car);
   }
 
@@ -150,12 +156,61 @@ export class Driving {
     }
   }
 
+  // v10.9 TOUGH CARS. One accident (v = how hard it hit, m/s) takes a small bite of the car: a bump
+  // (15-25 km/h) 1.5%, a real crash 3.3%, the hardest crash 5% - so a car lasts about 20-30 crashes before
+  // it catches fire. Trucks and buses are tougher. After "about to explode", each crash: a short reminder.
+  crash(v) {
+    const car = this.car, g = this.game;
+    if (!car || car.wrecked || car.exploded) return;
+    car.takeDamage((v < 7 ? 1.5 : 3.3 + 1.7 * clamp((v - 7) / 13, 0, 1)) * this.toughK());
+    car.crashes = (car.crashes || 0) + 1;
+    if (car.warnLvl === 2 && !car.wrecked && g.time - (this.warnAt ?? -99) > 8) {
+      this.warnAt = g.time;
+      const line = howLine('carlast');
+      g.hud.toast(line, 3.5); g.audio.warnBeep(2, 0.9); g.voice.shout(line, true);
+    }
+  }
+  toughK() { return clamp(1.15 - 0.15 * (this.spec ? this.spec.mass : 1), 0.6, 1.1); }
+  // An explosion next to his car (k: 1 = right beside it): a big hit (5-22%), never instant death - the
+  // warning and the GET OUT countdown still come first.
+  blastHit(k) {
+    const car = this.car;
+    if (!car || car.wrecked || car.exploded) return;
+    car.takeDamage((5 + 17 * clamp(k, 0, 1)) * this.toughK());
+  }
+  // Vikram warns before the car blows up: big text, warning beeps and his voice (in the player's language).
+  //   35% left: badly damaged.  15% left: about to explode.  On fire: GET OUT - with a countdown to the blast.
+  damageWatch() {
+    const car = this.car, g = this.game;
+    if (!car || car.sinking || car.exploded) return;
+    const h = car.health, lvl = car.wrecked ? 3 : h <= 15 ? 2 : h <= 35 ? 1 : 0;
+    if (lvl > (car.warnLvl || 0)) {
+      car.warnLvl = lvl;
+      const line = howLine(['', 'cardamaged', 'carcritical', 'carfire'][lvl]);
+      g.hud.showBig(['', 'CAR BADLY DAMAGED!', 'CAR ABOUT TO EXPLODE!', 'CAR ON FIRE - GET OUT!'][lvl], ['', '#ffb020', '#ff4438', '#ff7a2a'][lvl], lvl === 1 ? 2.2 : 2.6);
+      g.hud.toast(line, lvl === 3 ? 4 : 5);
+      g.audio.warnBeep(lvl === 1 ? 2 : 3, 1);
+      g.audio.duck(0.45, 3);
+      g.voice.shout(line, true);   // (the mission task is said again after it)
+      this.warnAt = g.time; this.fireSec = lvl === 3 ? Math.ceil(car.burnT) : -1;   // (countdown beeps from the next second)
+    }
+    // On fire: GET OUT! 5 ... 4 ... 3 ... (a beep each second) until he jumps out or it blows.
+    if (car.wrecked && car.burnT > 0) {
+      const s = Math.ceil(car.burnT);
+      if (s !== this.fireSec) {
+        this.fireSec = s;
+        if (g.time - this.warnAt > 1.6) g.hud.showBig(`GET OUT! ${s}`, '#ff4438', 1.1);
+        g.audio.warnBeep(1, 0.8);
+      }
+    }
+  }
+
   // Spike strip: tyres burst - slow and slidey from now on.
   burstTyres() {
     const car = this.car;
     if (!car || car.spiked) return;
     car.spiked = true;
-    car.takeDamage(10);
+    this.crash(7);   // v10.9: counts as one accident
     this.game.hud.showBig('TYRES BURST!', '#ff4438', 2);
     this.game.audio.crash(0.6);
     this.game.camera3p.shake(0.8);
@@ -166,8 +221,7 @@ export class Driving {
     if (!car) return;
     const s = this.spec;
     const dead = car.wrecked;
-    if (dead && !this.fireWarned) { this.fireWarned = true; g.hud.showBig('CAR ON FIRE - GET OUT!', '#ff7a2a', 2.5); }
-    if (!dead) this.fireWarned = false;
+    this.damageWatch();   // v10.9: warnings before it blows (and the GET OUT countdown)
 
     // ---- Inputs ----
     let throttle = 0, brake = 0, steerIn = 0;
@@ -287,7 +341,7 @@ export class Driving {
         car.y = ground; this.vy = 0; this.air = false;
         if (impact > 6) {
           g.camera3p.shake(Math.min(1, impact / 14)); g.audio.crash(Math.min(1, impact / 18));
-          if (impact > 11) car.takeDamage((impact - 11) * 3);
+          if (impact > 11) this.crash(impact - 2);   // a hard landing = one accident (v10.9)
         }
         if (this.airT > 0.55 && g.rewards) g.rewards.stunt(this.airT, dist(this.jumpX, this.jumpZ, car.x, car.z));
       }
@@ -358,7 +412,7 @@ export class Driving {
             // Police ramming: a hard knock sideways.
             this.ramCooldown = 0.8;
             this.vx += Math.sin(o.yaw) * o.speed * 0.35; this.vz += Math.cos(o.yaw) * o.speed * 0.35;
-            car.takeDamage(o.speed * 0.5 / this.spec.mass);
+            this.crash(Math.max(4.5, o.speed * 0.7));   // one accident (v10.9)
             g.audio.crash(0.7); g.camera3p.shake(0.7);
             o.speed *= 0.3;
           } else o.speed = 0;
@@ -393,7 +447,7 @@ export class Driving {
         this.vx -= 1.25 * vn * nx; this.vz -= 1.25 * vn * nz;
         this.vx *= 0.82; this.vz *= 0.82;
         if (-vn > 4 && this.crashCooldown <= 0) {
-          car.takeDamage(-vn * 2.2 / this.spec.mass);
+          this.crash(-vn);   // one accident: a small bite, not a third of the car (v10.9)
           g.audio.crash(Math.min(1, -vn / 15));
           g.camera3p.shake(Math.min(1, -vn / 12));
           this.crashCooldown = 0.4;

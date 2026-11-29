@@ -777,6 +777,12 @@ body.editing #btn-sight { display: flex !important; }
 #health-fill { background: linear-gradient(180deg, #ffffff, #d4d9e0); }
 #health-fill.low { background: linear-gradient(180deg, #ff6a55, #d82b1c); animation: lowhp 0.9s ease-in-out infinite; }
 @keyframes lowhp { 50% { filter: brightness(1.5); } }
+/* v10.9: the car's health bar warns too - orange = badly damaged, flashing red = about to explode. */
+#car-health { height: 6px; border: 1px solid rgba(255, 255, 255, 0.3); }
+#car-health-fill { transition: background-color 0.3s; }
+#car-health-fill.low { background: linear-gradient(90deg, #ff8a1f, #ffc531); }
+#car-health-fill.crit { background: linear-gradient(90deg, #ff2b1c, #ff6a4d); animation: carcrit 0.5s ease-in-out infinite; }
+@keyframes carcrit { 50% { filter: brightness(1.8); box-shadow: 0 0 8px #ff3b2a; } }
 #armor { bottom: 20px; width: calc(250px * var(--bs)); height: 4px; background: rgba(0, 0, 0, 0.4); border-radius: 2px; }
 #armor-fill { background: linear-gradient(90deg, #3d8bff, #7cc4ff); }
 #btn-weapon.weapon-slots { bottom: 29px; }

@@ -101,6 +101,18 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   Hindu temple bells, police radio. A street-echo reverb, a little random pitch (no two shots the same) and
   left / right panning. The old made-in-code sounds still play until the files load. How the files were made: `tools/sfx/`
   (trim, clean, level, slice footsteps, seamless loops).
+- **v10.9: tough cars, and a warning before the car blows up:** a car used to catch fire after 3-5 crashes
+  (one hard crash took 30-47% of its health). Now one accident takes only a small bite of the car you drive: a
+  bump (15-25 km/h) 1.5%, a real crash 3.3%, the hardest crash 5% (trucks and buses take less), so a car lasts
+  about 20-30 crashes (crash robot: 21-28, average 25, was 3.8). Police rams, hard landings and spike strips
+  count as one accident each; a car blowing up right beside yours is a big hit (5-22%), no longer instant death.
+  Vikram warns, in the player's language (voice + text) with beeps: at 35% "Careful! The car is badly damaged. A
+  few more crashes and it will explode." (big CAR BADLY DAMAGED!, the car bar turns orange); at 15% "Warning!
+  The car is about to explode! One or two more crashes and it blows up. Get out or take another car!" (big CAR
+  ABOUT TO EXPLODE!, the bar flashes red, thick black smoke); then after each crash "One more crash and the car
+  explodes!" (at most every 8 s); on fire "The car is on fire! Get out now and run - it is going to explode!"
+  with a GET OUT! 4-3-2-1 countdown - his own burning car now gives him 6 s (was 3.2 s), RUN! when he jumps
+  out. Getting into a car that is already badly damaged: he says so at once. You cannot get into a burning car.
 - **v10.8: Vikram shouts what to do when the police corner him:** surrounded (3+ cops within 15 m, or a cop
   grabbed him): a big SURROUNDED! and, loud and at once in the player's language, "Surrounded! Run into any
   building, throw a bomb and fire!" (not again for 35 s). The police helicopter watching him (its spotlight on

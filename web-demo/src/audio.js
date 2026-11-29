@@ -499,6 +499,18 @@ export class GameAudio {
   }
   // Car door slam (getting in / out).
   carDoor() { if (!this.enabled) return; if (this.play('car_door', { vol: 0.5, vary: 0.06 })) return; this.thump(0.35, 120, 0.12); this.burst(0.18, 900, 200, 0.12); }
+  // v10.9: the car's warning beeps (badly damaged / about to explode / on fire countdown).
+  warnBeep(n = 2, volume = 1) {
+    if (!this.enabled || volume < 0.05) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < n; i++) {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain(), d = i * 0.19;
+      o.type = 'triangle'; o.frequency.value = 1046.5;
+      g.gain.setValueAtTime(0.0001, t + d); g.gain.linearRampToValueAtTime(0.11 * volume, t + d + 0.012);
+      g.gain.setValueAtTime(0.11 * volume, t + d + 0.1); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.16);
+      o.connect(g).connect(this.master); o.start(t + d); o.stop(t + d + 0.2);
+    }
+  }
   // Shop door: glass doors slide (whoosh) and the bell rings "ding-dong".
   chime(volume = 1) {
     if (!this.enabled || volume < 0.05) return;

@@ -99,11 +99,11 @@ export class Hud {
   }
 
   // Small message under the stars (roadblock ahead, new car, ...).
-  toast(text) {
+  toast(text, seconds = 2.6) {
     const t = this.el.toast;
     t.textContent = tr(text); t.classList.remove('hidden');
     t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
-    this.toastT = 2.6;
+    this.toastT = seconds;   // (v10.9: a warning stays longer - time to read a whole sentence)
   }
 
   // Sutli bombs left (the BOMB button hides at 0).
@@ -438,7 +438,10 @@ export class Hud {
     // Car.
     if (P.inCar && g.driving.car) {
       this.set('kmh', E.speedo, `${g.driving.kmh}<span>km/h</span>`, 'innerHTML');
-      this.set('ch', E.carHealth.style, Math.max(0, g.driving.car.health).toFixed(0) + '%', 'width');
+      const car = g.driving.car, ch = car.health;
+      this.set('ch', E.carHealth.style, Math.max(0, Math.min(100, ch)).toFixed(0) + '%', 'width');
+      // v10.9: the car bar turns orange when it is badly damaged and flashes red when it is about to blow.
+      this.set('chc', E.carHealth, car.wrecked || ch <= 15 ? 'crit' : ch <= 35 ? 'low' : '', 'className');
       this.set('boost', E.boost.style, Math.round(g.driving.nitro * 100) + '%', 'width');
       E.boost.classList.toggle('on', g.driving.boosting);
     }

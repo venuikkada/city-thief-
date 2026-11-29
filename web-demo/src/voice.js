@@ -265,10 +265,11 @@ export class Voice {
     return this.say('VIKRAM', t, { prio, lang: getLang(), en: t });
   }
   // v10.8: an URGENT line (surrounded by the police): said at once, over anything else, loud and clear.
-  shout(text) {
+  // keepTask (v10.9 car warnings): a mission task waiting to be said is said right after it.
+  shout(text, keepTask = false) {
     if (!this.enabled || !text) return false;
     const t = String(text).replace(/\b[A-Z]{2,}\b/g, (w) => w.toLowerCase());
-    this.queue = []; this.pendingObj = null;
+    this.queue = []; if (!keepTask) this.pendingObj = null;
     try { if (this.native) this.native.stop(); else if (this.web) this.web.cancel(); } catch (e) { /* fine */ }
     this.cur = null;
     return this.say('VIKRAM', t, { prio: 3, lang: getLang(), en: t, rate: 1.04 });

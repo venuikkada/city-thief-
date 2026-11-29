@@ -415,7 +415,7 @@ class Game {
     if (P.inCar && this.driving.car === source) { P.health = 0; P.die(x, z - 1); }
     else if (!P.dead) {
       const d = P.inCar ? dist(this.driving.car.x, this.driving.car.z, x, z) : dist(P.x, P.z, x, z);
-      if (d < r) P.takeDamage(110 * (1 - d / r) * (P.inCar ? 1.5 : 1), x, z);
+      if (d < r) P.takeDamage(110 * (1 - d / r) * (P.inCar ? 0.8 : 1), x, z);   // v10.9: the tough car shields him (was x1.5)
     }
     for (const h of this.humans()) {
       if (h.dead) continue;
@@ -429,7 +429,12 @@ class Game {
     for (const c of this.cars) {
       if (c === source || c.exploded) continue;
       const d = dist(c.x, c.z, x, z);
-      if (d < r * 0.9) { c.takeDamage(140 * (1 - d / (r * 0.9)), byPlayer); if (c.wrecked && c.burnT > 0.8) c.burnT = 0.5 + Math.random() * 0.5; }
+      if (d < r * 0.9) {
+        const k = 1 - d / (r * 0.9);
+        // v10.9: HIS car is tough - a blast beside it is a big hit, not the end (warning + time to jump out).
+        if (c.playerControlled && c === this.driving.car) { this.driving.blastHit(k); continue; }
+        c.takeDamage(140 * k, byPlayer); if (c.wrecked && c.burnT > 0.8) c.burnT = 0.5 + Math.random() * 0.5;
+      }
     }
     this.alarm(x, z, 60);
     if (byPlayer) this.dispatch.crime('gunfire', x, z);
@@ -1390,7 +1395,7 @@ $('btn-skip').addEventListener('click', () => { if (game.intro) game.intro.skip(
 const SITE_URL = 'https://worldly-mediumturquoise-anteater-68.hostingersite.com';
 const PLAY_URL = /^https?:$/.test(location.protocol) && !/appassets|localhost/.test(location.host) ? location.origin : SITE_URL;
 const waLink = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
-$('btn-feedback').href = waLink(`CITY THIEF feedback (v10.8)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
+$('btn-feedback').href = waLink(`CITY THIEF feedback (v10.9)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
 $('btn-share').href = waLink(`Play CITY THIEF - a free 3D Indian crime game by Venu Brushwood. 76 missions, police chases, walk into any shop. No download needed: ${PLAY_URL}`);
 
 // ---------- App: install, full screen, offline (v8) ----------
