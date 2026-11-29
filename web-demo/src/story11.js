@@ -8,7 +8,8 @@ import { chapter2 } from './story11b.js';
 import { chapter34 } from './story11c.js';
 import { chapter5 } from './story11d.js';
 import { chapter6 } from './story11e.js';
+import { chapter7 } from './story11f.js';
 
 export function storyV11(H) {
-  return { ...chapter1(H), ...chapter2(H), ...chapter34(H), ...chapter5(H), ...chapter6(H) };
+  return { ...chapter1(H), ...chapter2(H), ...chapter34(H), ...chapter5(H), ...chapter6(H), ...chapter7(H) };
 }
