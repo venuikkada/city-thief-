@@ -165,7 +165,7 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   and each act can really be failed. ACT 1 THE PLAN: sneak in and take out the lookouts quietly (chapter 5+:
   CCTV cameras too); spotted = ALARM (more guards at the job, the police come sooner; chapter 5+: at once); the
   guards change shift when the clock runs out. ACT 2 THE JOB: the main action under a clock, then HOLD OUT (defend
-  the spot for 70-100 s while the villain's men come in waves) or GUARD your contact while he opens the lock (he
+  the spot for about 1-2 minutes while the villain's men come in waves) or GUARD your contact while he opens the lock (he
   dies if they reach him). ACT 3 THE GETAWAY: the police by chapter (roadblocks from chapter 3, ramming + spike
   strips from chapter 6, the helicopter at 4 stars, a 5-star chase in chapter 8), a far safehouse and an ambush.
   A mid-mission TWIST in every mission (two in chapters 7-8, never the same twice in a row): the contact betrays

@@ -245,6 +245,7 @@ export function footChase(name, routeIn, text, o = {}) {
 // Wear an outfit. kind = which guards accept it ('delivery', 'police', 'waiter', 'cleaner', 'office', 'chai').
 export function disguise(outfit, kind, label) {
   return {
+    disguise: true,   // (v11.5: an undercover job - no gunmen are sent after the alarm)
     start: (g) => {
       g.player.setOutfit(outfit); g.disguise = { kind };
       const b = $('disguise-badge'); b.textContent = `DISGUISED: ${label || kind.toUpperCase()}`; b.classList.remove('hidden');

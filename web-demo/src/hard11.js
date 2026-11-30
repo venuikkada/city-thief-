@@ -56,7 +56,10 @@ const CH_ORDER = ['noalarm', 'heads', 'carok', 'tough', 'smoke', 'silent', 'quic
 // ---------- One plan per mission ----------
 // v11.5 play-test: minutes a fast, skilled test run took (it sprints, never gets lost, no mistakes). A good player
 // needs about 1.3-1.7x that: the mission card shows that range, and the par time (2 stars) is 1.6x.
-const PACE = {};
+const PACE = { 1: 3.7, 2: 3.7, 3: 3.9, 4: 4.4, 5: 5.3, 6: 4.1, 7: 3.7, 8: 4, 9: 4.8, 10: 4.3, 11: 4.8, 12: 5.5, 13: 5.5, 14: 3.8, 15: 3.9, 16: 5, 17: 4.4, 18: 3.7, 19: 5, 20: 3.8, 21: 4.5, 22: 3.8, 23: 4.5, 24: 5, 25: 4.3, 26: 4.4, 27: 5, 28: 5.4, 29: 3.7, 30: 4.4, 31: 4.1, 32: 4.7, 33: 5.8, 34: 5.8, 35: 4.7, 36: 5.6, 37: 5.3, 38: 6.7, 39: 4.7, 40: 4.8, 41: 5.1, 42: 4.3, 43: 5.8, 44: 4.6, 45: 4.8, 46: 5.6, 47: 7.6, 48: 5, 49: 5.1, 50: 5, 51: 5.4, 52: 4.9, 53: 5.2, 54: 5.1, 55: 4.5, 56: 5.7, 57: 4.9, 58: 5.9, 59: 5.6, 60: 5.7, 61: 6.5, 62: 8.1, 63: 5.5, 64: 6.5, 65: 9.6, 66: 6.2, 67: 7.1, 68: 7.3, 69: 6, 70: 5.5, 71: 6.6, 72: 7.8, 73: 7.4, 74: 6.4, 75: 5.9, 76: 7.3 };
+// Missions that came out short in the play-test get more of the fight: hold = extra seconds of HOLD OUT /
+// GUARD (and one more wave), boss = tougher boss (more health in each of his 3 phases).
+const PAD = { 1: { hold: 45 }, 2: { hold: 20 }, 3: { hold: 20 }, 7: { hold: 30 }, 8: { hold: 20 }, 10: { boss: 1.6 }, 65: { hold: -30 }, 68: { hold: -40 } };
 const half = (x) => Math.round(x * 2) / 2;
 function buildPlans() {
   const out = {};
@@ -80,7 +83,7 @@ function buildPlans() {
     const r = PACE[id];
     const exp = r ? [half(r * 1.3), half(r * 1.7)] : boss ? [base[0] + 1, Math.min(12, base[1] + 1)] : base;
     const climax = boss ? null : list.includes('kidnap') ? 'hold' : id % 2 ? 'hold' : 'guard';   // (a kidnap is already a guard job)
-    out[id] = { id, ch, twists: list, challenge: ck, exp, par: Math.round(((r ? r * 1.6 : exp[1]) * 60) / 10) * 10, getaway: T.getaway, boss, climax };
+    out[id] = { id, ch, twists: list, challenge: ck, exp, pad: PAD[id] || null, par: Math.round(((r ? r * 1.6 : exp[1]) * 60) / 10) * 10, getaway: T.getaway, boss, climax };
     prev = list;
   }
   return out;
@@ -352,7 +355,7 @@ function fakeLootStep(A) {
       const P = g.player, ch = m.hard.ch;
       spots = [];
       for (let k = 0; k < 3; k++) {
-        const a = (k / 3) * PI * 2 + Math.random(), r = 40 + Math.random() * 45, q = free(g, P.x + Math.cos(a) * r, P.z + Math.sin(a) * r);
+        const a = (k / 3) * PI * 2 + Math.random(), r = 35 + Math.random() * 35, q = free(g, P.x + Math.cos(a) * r, P.z + Math.sin(a) * r);
         const box = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.7, 0.7), new THREE.MeshStandardMaterial({ color: 0x7a5530 }));
         box.position.set(q.x, g.world.groundAt(q.x, q.z) + 0.35, q.z); g.scene.add(box); m.track(box);
         spots.push({ x: q.x, z: q.z, done: false, box });
@@ -362,7 +365,7 @@ function fakeLootStep(A) {
       g.say([['VIKRAM', pick(['Newspaper?! This is FAKE! Somebody switched it...', 'Arre! Stones in the bag! The real one must be hidden nearby.'])]]);
       g.hud.showBig('TWIST: FAKE!', '#ff4438', 1.6);
       m.hard.twistsDone.push('fakeloot');
-      m.timer(Math.round((ch >= 5 ? 140 : 160) + (m.easyRetry ? 30 : 0)));   // a real way to fail: they move the real one
+      m.timer(Math.round((ch >= 5 ? 180 : 200) + (m.easyRetry ? 30 : 0)));   // a real way to fail: they move the real one
       m.timerWhy = 'They moved the real loot - it is lost';
       g.hud.toast(`Find the real one in ${Math.round(m.timeLeft)} s - before ${VILLAIN(ch)}'s men move it!`, 4);
     },
@@ -373,6 +376,7 @@ function fakeLootStep(A) {
       if (!s) return true;
       m.marker(s.x, s.z, 2.2);
       m.objective(`Search the hiding spots for the real loot: ${3 - open.length} / 3 checked`);
+      if (P.inCar && dist(P.x, P.z, s.x, s.z) < 10) g.hud.setProgress('GET OUT OF THE CAR to search (on foot)', 0, '#ffc531');
       if (!P.inCar && dist(P.x, P.z, s.x, s.z) < 2.4) {
         holdT += dt;
         g.hud.setProgress('SEARCHING...', Math.min(1, holdT / 1.6), '#ffc531');
@@ -421,7 +425,8 @@ export function holdStage(def, A) {
     start: (g, m) => {
       const h = m.hard, ch = h.ch, P = g.player;
       mode = h.plan.climax || 'hold'; held = 0; wi = 0; after = 0; skip = false; vip = null;
-      N = Math.round(HOLD_SECS[ch] * (m.easyRetry ? 0.8 : 1));
+      const pad = (h.plan.pad && h.plan.pad.hold) || 0;
+      N = Math.round((HOLD_SECS[ch] + pad) * (m.easyRetry ? 0.8 : 1));
       // the spot: where Vikram is, on a street the men can reach
       const ok = (x, z) => g.nav.spawnOk(g.nav.idx(x, z));
       let q = P.y < 3 && ok(P.x, P.z) ? { x: P.x, z: P.z } : null;
@@ -429,7 +434,7 @@ export function holdStage(def, A) {
       for (let k = 0; k < 60 && !q; k++) { const a = Math.random() * PI * 2, r = 12 + Math.random() * 30, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r; if (ok(x, z)) q = { x, z }; }
       if (!q) { skip = true; return; }
       zone = q;
-      const nW = ch >= 6 ? 4 : 3, cap = 2 + Math.floor(ch / 2);
+      const nW = (ch >= 6 ? 4 : 3) + (pad >= 20 ? 1 : 0), cap = 2 + Math.floor(ch / 2);
       const size = Math.max(2, Math.min(cap, Math.round((Math.max(0, h.target - h.spawned) * 0.65) / nW)));
       waves = [];
       for (let i = 0; i < nW; i++) waves.push({ at: Math.round(N * (0.04 + (0.8 * i) / nW)), n: Math.max(2, Math.round(size * (m.easyRetry ? 0.75 : 1))) });
@@ -457,9 +462,9 @@ export function holdStage(def, A) {
       }
       let left = g.officers.filter((e) => e.group === 'hold' && !e.dead);
       if (vip) {
-        let near = 0;
-        for (const e of left) if (dist(e.x, e.z, vip.x, vip.z) < 15) near++;
-        vip.vipHP -= (Math.min(4, near * 1.1 * h.T.dmg) + (inZone ? 0 : 1.5)) * dt * (m.easyRetry ? 0.75 : 1);
+        let near = 0;   // they hurt him only when they REACH him (stop them on the way in)
+        for (const e of left) if (dist(e.x, e.z, vip.x, vip.z) < 9) near++;
+        vip.vipHP -= (Math.min(3, near * 1.2 * h.T.dmg) + (inZone ? 0 : 1.2)) * dt * (m.easyRetry ? 0.75 : 1);
         if (vip.vipHP <= 0) { m.fail(`Your contact ${nm} was killed`); return false; }
         g.hud.setBoss(`PROTECT ${vip.vipName}`, Math.max(0, vip.vipHP) / 100);
       }
@@ -520,7 +525,7 @@ export class HardRun {
     e.hardDone = true;
     const T = this.T, easy = this.m.easyRetry ? 0.75 : 1;
     let hp = T.hp;
-    if (e.boss) hp *= 1.15;
+    if (e.boss) hp *= 1.15 * ((this.plan.pad && this.plan.pad.boss) || 1);
     else if (!e.guard && Math.random() < T.armour) { e.armoured = true; hp *= 1.7; }
     e.health = e.maxHealth = Math.max(30, Math.round(e.maxHealth * hp * easy));
     e.dmgMul = (e.dmgMul || 1) * T.dmg * (this.m.easyRetry ? 0.8 : 1);
@@ -545,12 +550,16 @@ export class HardRun {
       if (L) setTimeout(() => { if (g.mission === m && !m.done) g.hud.toast(L, 7); }, 4500);
     }
     if (n === 2) {
-      if (m.vars.alarm) {   // they knew you were coming
+      const undercover = m.steps.some((st) => st && st.disguise);
+      if (m.vars.alarm && undercover) g.hud.toast('They heard the alarm: the police will come faster - stay in character', 4);
+      else if (m.vars.alarm) {   // they knew you were coming
         const pts = ringAround(g, P.x, P.z, 14, 26, Math.round(T.alarmExtra * (m.easyRetry ? 0.75 : 1)));
         K.thugs(g, m, pts.map((p) => [p.x, p.z]), { group: 'alarm', weapon: this.ch >= 3 ? 'smg' : 'pistol' });
         g.hud.toast(`They heard the alarm: ${pts.length} extra guards at the job!`, 4);
       }
-      if (!m.def.timer && !this.boss) { m.timer(Math.round(T.jobTime + (m.easyRetry ? 30 : 0))); m.timerWhy = 'Too slow - the job fell apart'; }
+      if (!m.def.timer && !this.boss) {   // the job's clock: by chapter, but never shorter than the mission's own scenes need
+        m.timer(Math.round(Math.max(T.jobTime, (m.def.target || 0) * 0.85) + (m.easyRetry ? 30 : 0))); m.timerWhy = 'Too slow - the job fell apart';
+      }
       if (this.id === 1 && !g.coverTaught && !this.plan.climax) { g.coverTaught = true; setTimeout(() => { if (g.mission === m && !m.done) g.hud.toast('LESSON - COVER: stand behind a wall or a car - bullets cannot reach you there. Peek out to shoot.', 7); }, 6000); }
       if (T.snipers && !this.boss) this.spawnSnipers();
     }
@@ -620,7 +629,7 @@ export class HardRun {
   }
   minions(b, n) {
     const g = this.g, m = this.m;
-    n = Math.max(1, Math.round(n * (m.easyRetry ? 0.75 : 1)));
+    n = Math.max(1, Math.round((n + ((this.plan.pad && this.plan.pad.boss) ? 2 : 0)) * (m.easyRetry ? 0.75 : 1)));   // (a padded boss brings 2 more men)
     if (b.fixedY != null) {
       const p = g.platforms && g.platforms.under(b.x, b.z, b.fixedY + 0.5);
       const pts = [];
@@ -758,7 +767,7 @@ export class HardRun {
     } else if (engaged.length === 0) this.fightStart = null;
     // Grenade throwers (chapter 3+) and bosses from phase 2.
     for (const o of g.officers) {
-      if (o.dead || !o.grenadier || !o.seesPlayer || P.inCar) continue;
+      if (o.dead || !o.grenadier || !o.seesPlayer || P.inCar || P.y > 3 || P.plat) continue;   // (not at a player up on a roof, a ride or a moving deck)
       o.grenT = (o.grenT ?? 4 + Math.random() * 4) - dt;
       const d = dist(o.x, o.z, P.x, P.z);
       if (o.grenT <= 0 && d > 7 && d < 22) { o.grenT = (o.boss ? 6 : 9) + Math.random() * 5; this.throwGrenade(o, P); }

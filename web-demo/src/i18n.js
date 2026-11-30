@@ -307,7 +307,7 @@ const TRULES = [
   [/km\/h|speed up|keep (the )?speed/, 'speed'], [/\brace\b/, 'race'], [/viewers/, 'viewers'], [/^stop here/, 'stophere'], [/^(taxi|bus route|ambulance)\b|passenger/, 'passengers'],
   [/^jump/, 'jump'], [/^choose/, 'choose'], [/too close/, 'tooclose'], [/too far/, 'toofar'], [/photograph|\bphoto\b/, 'photo'],
   [/pickpocket|\brob\b/, 'rob'], [/plant|tracker|cut the power|junction|defuse|fuse box|restore the power|lantern|hide the recorder|\bbombs\b/, 'plant'],
-  [/^(crack|stay|hold on|load the|keep them off)|(stay|stand) (at|here|next|in)\b|copy her phone/, 'stay'], [/^wait/, 'wait'], [/^(free|save) |rescue|kidnap/, 'free'],
+  [/^(crack|stay|hold on|hold out|load the|keep them off)|(stay|stand) (at|here|next|in)\b|copy her phone/, 'stay'], [/^wait/, 'wait'], [/^(free|save) |rescue|kidnap/, 'free'],
   [/^(protect|escort|defend|guard|hold the line)/, 'protect'], [/^(catch|tackle)|crawled out/, 'catch'], [/^(follow|tail|chase|keep up|stay with)/, 'follow'],
   [/^(take out|kill|wreck|take down|destroy|defeat|beat|finish|damage|ram|fight|break|blind|pick off|snipe|shoot|clear|out-shoot|ambush|gang cars|they saw you|he saw you|trap|get the sniper)|^stop (the (swat|arsonists|assistant)|neta's|.*car)|is (escaping|running)/, 'kill'],
   [/^take the .+ from /, 'kill'], [/^steal a car|any car/, 'stealcar'], [/^get back in|^back in the (car|van|truck)/, 'getback'],

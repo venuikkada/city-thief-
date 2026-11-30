@@ -807,7 +807,9 @@ function stashStep(A, H, id) {
         if (phase === 0 && m.vars.needBackup && !backupDone && dist(P.x, P.z, s.x, s.z) < 20) {
           backupDone = true;
           const keys = ['garage', 'hideout', 'press', 'chai', 'docks', 'busDepot', 'parkE', 'promenade'];
-          const b = keys.map((k) => spot(g, k)).filter((c) => dist(c.x, c.z, s.x, s.z) > 150).sort(() => Math.random() - 0.5)[0] || spot(g, 'garage');
+          const all = keys.map((k) => spot(g, k)), dd = (c) => dist(c.x, c.z, s.x, s.z);
+          const near = m.hard ? all.filter((c) => dd(c) > 90 && dd(c) < 220) : [];   // v11.5: a hard job's backup is 90-220 m away (no long empty run)
+          const b = (near.length ? near : all.filter((c) => dd(c) > 150)).sort(() => Math.random() - 0.5)[0] || spot(g, 'garage');
           g.say([[who, 'Don\'t stop here! Police were here an hour ago. Meet me at ' + b.label + '!']]);
           s = b; m.vars.stash = b;
           r.x = b.x; r.z = b.z; if (r.mesh) r.mesh.position.set(b.x, g.world.groundAt(b.x, b.z), b.z);
