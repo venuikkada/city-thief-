@@ -789,7 +789,7 @@ export class HardRun {
       this.driveT += g.driving.speed > 5 ? dt : 0;
       if (this.driveT > 7) {
         this.breakdownArmed = false;
-        const c = g.driving.car; c.broken = true; c.health = Math.min(c.health, 18);
+        const c = g.driving.car; c.broken = true;   // (v11.6: the engine dies - the car's health stays as it was)
         g.hud.showBig('ENGINE DEAD!', '#ff4438', 1.6); g.hud.toast('TWIST: the car broke down - get out and run (or steal another one)', 5);
         g.say([['VIKRAM', 'No no no... not now! Chalo, on foot.']]);
         this.twistsDone.push('breakdown');

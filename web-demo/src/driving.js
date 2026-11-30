@@ -11,8 +11,19 @@
 // hardest 5%), so a car lasts about 20-30 crashes. Vikram warns before it blows: badly damaged (35% left),
 // about to explode (15%), and ON FIRE - GET OUT (a 6 second countdown).
 import { AmbientPerson } from './ambient.js';
+import { CharacterRig } from './characters.js';
 import { dist, clamp, moveTowards, pushOutOfBox } from './util.js';
 import { howLine } from './i18n.js';
+
+// v11.6: open vehicles show who rides in them - Vikram at the handlebar / wheel, a companion on the back seat
+// (closed cars keep them out of sight behind the doors). Offsets in the vehicle's own space: x right, y up, z forward.
+const SEATS = {
+  auto: { d: [0, 0.3, 0.18], p: [0, 0.52, -0.66] },
+  tractor: { d: [0, 1.07, -0.56] },
+  camelcart: { d: [0, 0.57, -0.35], p: [0, 0.57, -1.95] },
+  boat: { d: [0.28, 0.95, -0.3], p: [-0.28, 0.95, -0.3] },
+};
+export const seatOf = (car) => (car ? SEATS[car.type] || null : null);
 
 const SPEC = {
   hatchback: { accel: 8, top: 31, grip: 9, wheelBase: 2.4, mass: 1, lat: 15 },
@@ -75,7 +86,8 @@ export class Driving {
     this.spec = SPEC[car.type] || SPEC.sedan;
     car.warnLvl = 0; this.fireSec = -1;   // v10.9: a car that is already badly damaged: he says so at once
     this.carry = null;
-    P.inCar = true; P.mesh.visible = false; P.gunMesh.visible = false;
+    P.inCar = true; P.gunMesh.visible = false;
+    this.seatPlayer();   // v11.6: seen in an open vehicle (auto, tractor, camel cart, boat), hidden in a closed car
     P.aiming = false; P.crouching = false;
     if (g.controls.sprintLock) g.controls.cancelSprintLock();
 
@@ -110,6 +122,7 @@ export class Driving {
     }
     P.y = g.world.groundAt(P.x, P.z);
     P.yaw = car.yaw; P.speed = 0; P.vx = P.vz = 0;
+    this.unseatPlayer(); this.dropPassenger();
     P.inCar = false; P.mesh.visible = true;
     car.playerControlled = false; car.parked = true; car.speed = 0;
     car.mesh.rotation.x = 0; car.mesh.rotation.z = 0;
@@ -161,14 +174,44 @@ export class Driving {
     }
   }
 
+  // v11.6: Vikram sits in an open vehicle (his body rides on its seat and plays the sitting pose).
+  seatPlayer() {
+    const P = this.game.player, car = this.car, s = seatOf(car);
+    if (!s || !car) { P.seated = false; P.mesh.visible = false; return; }
+    P.seated = true;
+    car.mesh.add(P.mesh); P.mesh.position.set(s.d[0], s.d[1], s.d[2]); P.mesh.rotation.set(0, 0, 0);
+    P.mesh.visible = true; P.rig.setGesture('sit'); P.rig.setMotion(0);
+  }
+  unseatPlayer() {
+    const P = this.game.player;
+    if (!P.seated) return;
+    P.seated = false; this.game.scene.add(P.mesh); P.mesh.rotation.set(0, P.yaw || 0, 0); P.rig.setGesture(null);
+  }
+  // A companion riding with him (an escort): a seated copy on the back seat of an open vehicle. The mission calls
+  // this every frame while he drives; when it stops (or he gets out) the copy goes.
+  passenger(who) {
+    const car = this.car, s = seatOf(car), g = this.game;
+    if (!s || !s.p || !who) return false;
+    if (!this.pas || this.pas.who !== who || this.pas.car !== car) {
+      this.dropPassenger();
+      const rig = new CharacterRig((who.rig && who.rig.id) || 'm_hoodie', { castShadow: g.shadows });
+      rig.setGesture('sit'); rig.setMotion(0);
+      car.mesh.add(rig.root); rig.root.position.set(s.p[0], s.p[1], s.p[2]);
+      this.pas = { who, car, rig, t: g.time };
+    }
+    this.pas.t = g.time;
+    return true;
+  }
+  dropPassenger() { if (!this.pas) return; this.pas.rig.root.removeFromParent(); this.pas.rig.dispose(); this.pas = null; }
+
   // v10.9 TOUGH CARS. One accident (v = how hard it hit, m/s) takes a small bite of the car: a bump
   // (15-25 km/h) 1.5%, a real crash 3.3%, the hardest crash 5% - so a car lasts about 20-30 crashes before
   // it catches fire. Trucks and buses are tougher. After "about to explode", each crash: a short reminder.
   crash(v) {
     const car = this.car, g = this.game;
     if (!car || car.wrecked || car.exploded) return;
-    car.takeDamage((v < 7 ? 1.5 : 3.3 + 1.7 * clamp((v - 7) / 13, 0, 1)) * this.toughK());
     car.crashes = (car.crashes || 0) + 1;
+    car.takeDamage((v < 7 ? 1.5 : 3.3 + 1.7 * clamp((v - 7) / 13, 0, 1)) * this.toughK());
     if (car.warnLvl === 2 && !car.wrecked && g.time - (this.warnAt ?? -99) > 8) {
       this.warnAt = g.time;
       const line = howLine('carlast');
@@ -224,6 +267,7 @@ export class Driving {
   update(dt, input) {
     const car = this.car, g = this.game, W = g.world;
     if (!car) return;
+    if (this.pas) { if (this.pas.car !== car || g.time - this.pas.t > 0.6) this.dropPassenger(); else this.pas.rig.update(dt, 0); }
     const s = this.spec;
     const dead = car.wrecked;
     // v11: riding on top of something (the flyover truck): no driving physics, the car goes where it goes.

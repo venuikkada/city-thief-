@@ -323,7 +323,10 @@ export class Car {
   // Bullets and crashes damage cars. A wrecked car catches fire, then EXPLODES (chain reactions!).
   takeDamage(amount, byPlayer = false) {
     if (this.exploded) return;
-    this.health -= amount;
+    // v11.6: the car HE drives does not burn before 20 crashes - until then it stops at "badly damaged" (16%),
+    // whatever hits it (blasts, rams, spikes, a broken engine). From crash 20 on it can catch fire as before.
+    if (this.playerControlled && (this.crashes || 0) < 20) this.health = Math.max(this.health - amount, Math.min(this.health, 16));
+    else this.health -= amount;
     if (byPlayer) this.lastHitByPlayer = this.game.time;
     if (this.health <= 0 && !this.wrecked) {
       this.wrecked = true; this.hold = true; this.pursuing = false;

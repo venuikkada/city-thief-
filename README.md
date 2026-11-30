@@ -161,6 +161,12 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   Android app: the volume buttons now change the game volume (media), a "MEDIA volume is 0" banner with a
   TURN SOUND UP button, voice lines said before the phone's voice engine is ready are kept and spoken, and a
   message if the phone has no voice engine at all.
+- **v11.6: you can see who rides, and cars last 20-30 crashes:** in an open vehicle (auto-rickshaw, tractor,
+  camel cart, speedboat) Vikram now sits at the handlebar / wheel instead of disappearing, and a friend who rides
+  with him (escort missions) sits on the back seat. The car he drives cannot catch fire before 20 crashes - blasts,
+  police rams, spike strips and the "engine dies" twist only bring it down to "badly damaged"; from crash 20 on it
+  can burn as before (tested: 23-24 hard crashes even after three explosions beside it). The v11.5 "car breaks
+  down" twist no longer drops the car's health (it only kills the engine).
 - **v11.5: HARD missions (5-12 minutes each, tense but fair):** every story mission is now a job in 3 acts,
   and each act can really be failed. ACT 1 THE PLAN: sneak in and take out the lookouts quietly (chapter 5+:
   CCTV cameras too); spotted = ALARM (more guards at the job, the police come sooner; chapter 5+: at once); the

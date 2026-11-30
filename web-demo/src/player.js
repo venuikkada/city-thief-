@@ -230,7 +230,7 @@ export class Player {
     this.climbWall = null; this.leapTo = null; this.mesh.rotation.x = 0;   // (v11.2: no climb or leap carries on after a move)
     this.health = this.maxHealth; this.controlsEnabled = true;
     if (this.rig.dead) {   // fresh body after dying
-      this.game.scene.remove(this.mesh);
+      this.mesh.removeFromParent(); this.seated = false;
       this.rig.dispose();
       this.rig = new CharacterRig(this.outfit || 'vikram', { castShadow: this.game.shadows });
       this.mesh = this.rig.root;
@@ -245,12 +245,12 @@ export class Player {
     const g = this.game;
     this.outfit = id || null;
     const vis = this.mesh.visible;
-    g.scene.remove(this.mesh);
+    this.mesh.removeFromParent();
     this.rig.dispose();
     this.rig = new CharacterRig(id || 'vikram', { castShadow: g.shadows });
     this.mesh = this.rig.root;
     this.mesh.visible = vis;
-    g.scene.add(this.mesh);
+    if (this.inCar && this.seated) g.driving.seatPlayer(); else g.scene.add(this.mesh);   // (v11.6: on his seat)
     this.sync();
   }
 
@@ -296,6 +296,7 @@ export class Player {
       if (this.controlsEnabled && input.slot1Pressed) this.selectSlot(1);
       if (this.controlsEnabled && input.slot2Pressed) this.selectSlot(2);
       if (this.controlsEnabled && input.slot3Pressed) this.selectSlot(3);
+      if (this.seated) { this.rig.setMotion(0); this.rig.update(dt, 0); }   // v11.6: sitting in an open vehicle
       this.regen(dt);
       return;
     }
@@ -906,6 +907,7 @@ export class Player {
   }
 
   sync(dt = 0, holdingGun = false) {
+    if (this.seated) { for (const m of Object.values(this.guns)) m.visible = false; return; }   // v11.6: on a vehicle's seat (the vehicle carries him)
     this.mesh.position.set(this.x, this.y, this.z);
     this.mesh.rotation.order = 'YXZ';
     this.mesh.rotation.y = this.yaw;

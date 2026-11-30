@@ -374,7 +374,7 @@ export function escort(name, dest, text, o = {}) {
       v.walkSpeed = d > 6 ? 4.2 : 1.7;
       v.walkTo = d > 2.2 ? { x: P.x - Math.sin(P.yaw) * 1.5, z: P.z - Math.cos(P.yaw) * 1.5 } : null;
       if (d > 25 && !P.inCar) { v.x = P.x - Math.sin(P.yaw) * 2; v.z = P.z - Math.cos(P.yaw) * 2; }   // stuck behind a wall: catch up
-      if (P.inCar) { v.mesh.visible = false; v.x = P.x; v.z = P.z; } else v.mesh.visible = true;
+      if (P.inCar) { v.mesh.visible = false; v.x = P.x; v.z = P.z; if (g.driving.passenger) g.driving.passenger(v); } else v.mesh.visible = true;   // (v11.6: seen on the back seat of an auto)
       // Enemies near him hurt him.
       let hurt = 0;
       for (const e of g.officers) if (!e.dead && (e.gang || e.forceHostile) && dist(e.x, e.z, v.x, v.z) < 22 && !g.world.segmentBlocked(e.x, e.z, v.x, v.z)) hurt++;
