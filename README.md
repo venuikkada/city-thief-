@@ -153,6 +153,14 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   nothing near it says how to use it. The camera swings in behind him while he climbs. JUMP is a plain jump
   again on the button (facing a wall it still climbs). Help lines in all 10 languages name the new button; the
   first times a message points to it. On narrow phones the gun slots are a little smaller to make room.
+- **v11.4: sound, music and voice fixed:** music now plays while you explore (it was a very soft level before),
+  the whole mix is louder for phone speakers (footsteps clearly, car engine stronger). When the phone pauses the
+  game sound, a red "TAP HERE" banner shows (one tap brings it back) instead of the engine restarting in a loop.
+  Vikram speaks even when the browser has not listed its voices yet (Android Chrome), and when your language has
+  no voice on the phone he speaks English instead of staying silent (a message says how to install the voice).
+  Android app: the volume buttons now change the game volume (media), a "MEDIA volume is 0" banner with a
+  TURN SOUND UP button, voice lines said before the phone's voice engine is ready are kept and spoken, and a
+  message if the phone has no voice engine at all.
 - **v10.8: Vikram shouts what to do when the police corner him:** surrounded (3+ cops within 15 m, or a cop
   grabbed him): a big SURROUNDED! and, loud and at once in the player's language, "Surrounded! Run into any
   building, throw a bomb and fire!" (not again for 35 s). The police helicopter watching him (its spotlight on

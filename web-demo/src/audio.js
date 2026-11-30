@@ -10,6 +10,7 @@
 // (duck), car horns are rare, footsteps and guns are up front.
 import { SFX_LIST } from './sfxlist.js';
 
+const MASTER = 0.95;   // v11.4: overall loudness (was 0.7)
 const GUN_SAMPLE = { pistol: 'gun_pistol', gold: 'gun_gold', smg: 'gun_smg', rifle: 'gun_rifle', dmr: 'gun_dmr', sniper: 'gun_sniper', shotgun: 'gun_shotgun' };
 const GUN_VOL = { pistol: 0.8, gold: 0.85, smg: 0.62, rifle: 0.78, dmr: 0.85, sniper: 1, shotgun: 0.95 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -126,7 +127,7 @@ export class GameAudio {
     if (!AC) return;
     const ctx = this.ctx = new AC();
     this.master = ctx.createGain();
-    this.master.gain.value = 0.72;
+    this.master.gain.value = MASTER;   // v11.4: louder overall (phone speakers); the limiter keeps it clean
     // v10.4 clear sound: first cut the deep rumble that phone speakers cannot play (it only muddied the mix
     // and made small speakers buzz), then a limiter that only catches loud peaks (it used to squeeze the
     // whole mix all the time), so many sounds at once never crackle.
@@ -220,8 +221,12 @@ export class GameAudio {
     if (!this.wdT) { this.wdT = now; this.wdCT = c.currentTime; return; }
     if (now - this.wdT < 1400) return;
     const moved = c.currentTime - this.wdCT;
-    if (c.state !== 'running') { this.wake(); this.deadN = (this.deadN || 0) + 1; }
-    else this.deadN = moved < 0.25 ? (this.deadN || 0) + 1 : 0;
+    // v11.4: 'suspended' / 'interrupted' = the phone holds the sound until the next TAP - a rebuild cannot help
+    // then (a new engine is held too), so the game shows "TAP FOR SOUND". Only a running engine whose clock
+    // stands still is broken for good and gets rebuilt.
+    if (c.state !== 'running') { this.wake(); this.heldN = (this.heldN || 0) + 1; this.deadN = 0; }
+    else { this.heldN = 0; this.deadN = moved < 0.25 ? (this.deadN || 0) + 1 : 0; }
+    this.needsTap = this.heldN >= 2;
     if (this.deadN >= 3 && !(typeof document !== 'undefined' && document.hidden)) { this.deadN = 0; this.rebuild(); }
     this.wdT = now; this.wdCT = this.ctx ? this.ctx.currentTime : 0;
   }
@@ -320,7 +325,7 @@ export class GameAudio {
   engine(on) {
     if (!this.enabled) return;
     const e = this.loops.engine;
-    if (e) e.g.gain.setTargetAtTime(on ? 0.135 : 0, this.ctx.currentTime, 0.15);
+    if (e) e.g.gain.setTargetAtTime(on ? 0.17 : 0, this.ctx.currentTime, 0.15);
     else this.engGain.gain.setTargetAtTime(on ? 0.06 : 0, this.ctx.currentTime, 0.15);
     this.engineOn = on;
   }
@@ -331,7 +336,7 @@ export class GameAudio {
     const t = this.ctx.currentTime, e = this.loops.engine;
     if (e) {
       e.src.playbackRate.setTargetAtTime(0.62 + speed01 * 1.05 + throttle * 0.22, t, 0.12);
-      e.g.gain.setTargetAtTime(0.1 + throttle * 0.1 + speed01 * 0.06, t, 0.1);
+      e.g.gain.setTargetAtTime(0.13 + throttle * 0.12 + speed01 * 0.07, t, 0.1);
       if (this.engFilter2) this.engFilter2.frequency.setTargetAtTime(900 + speed01 * 2600 + throttle * 1500, t, 0.1);
       return;
     }
@@ -356,7 +361,7 @@ export class GameAudio {
   footstep(volume, surface = 'hard', run = false) {
     if (!this.enabled) return;
     const name = surface === 'sand' ? 'step_sand' : surface === 'water' ? 'step_water' : surface === 'tile' ? 'step_tile' : run ? 'step_run' : 'step_hard';
-    if (this.play(name, { vol: Math.min(1, volume * (surface === 'sand' ? 2.1 : 1.8)), vary: 0.1 })) return;   // v10.7: a little louder (easy to hear on a phone)
+    if (this.play(name, { vol: Math.min(1, volume * (surface === 'sand' ? 3.2 : 2.8)), vary: 0.1 })) return;   // v11.4: clearly louder footsteps on a phone
     const ctx = this.ctx, t = ctx.currentTime;
     const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
     const f = ctx.createBiquadFilter();
@@ -524,7 +529,8 @@ export class GameAudio {
   }
 
   setMuted(muted) {
-    if (this.master) this.master.gain.value = muted ? 0 : 0.7;
+    this.muted = !!muted;
+    if (this.master) this.master.gain.value = muted ? 0 : MASTER;
     if (!muted) this.wake();   // v10.7: back to the game = the sound is awake
   }
 }

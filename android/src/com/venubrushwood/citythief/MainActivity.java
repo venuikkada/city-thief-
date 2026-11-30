@@ -3,6 +3,7 @@ package com.venubrushwood.citythief;
 import android.app.Activity;
 import android.content.Intent;
 import android.media.AudioAttributes;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
@@ -39,7 +40,9 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private WebView web;
     private TextToSpeech tts;
-    private boolean ttsReady = false;
+    private boolean ttsReady = false, ttsFailed = false;
+    // v11.4: a line the game said before the voice engine was ready (it used to be dropped)
+    private String pendText = null, pendTag = null; private float pendPitch = 1f, pendRate = 1f; private int pendId = 0, pendFemale = 0;
     private Voice maleVoice, femaleVoice;
     private String voiceNames = "[]";
     private String curLang = "en-IN";
@@ -57,6 +60,7 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(0xff07080a);
         setContentView(web);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);   // v11.4: the volume buttons change the GAME sound (media), not the ringer
         hideBars();
 
         WebSettings s = web.getSettings();
@@ -99,7 +103,7 @@ public class MainActivity extends Activity {
         tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
             @Override
             public void onInit(int status) {
-                if (status != TextToSpeech.SUCCESS) return;
+                if (status != TextToSpeech.SUCCESS) { ttsFailed = true; return; }
                 // v10.7: the voice plays like game sound (not as an assistant/announcement), so the phone does
                 // not turn the game's sound down or off while Vikram speaks.
                 try { tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()); } catch (Exception e) { /* old phone */ }
@@ -112,6 +116,11 @@ public class MainActivity extends Activity {
                     @Override public void onError(String id) { done(id); }
                 });
                 ttsReady = true;
+                if (pendText != null) {   // v11.4: say the line that came too early
+                    final String t = pendText, tag = pendTag; final float pi = pendPitch, ra = pendRate; final int id = pendId, fe = pendFemale;
+                    pendText = null;
+                    runOnUiThread(new Runnable() { @Override public void run() { try { new TtsBridge().speak2(t, pi, ra, id, fe, tag); } catch (Exception e) { /* */ } } });
+                }
             }
         });
 
@@ -217,7 +226,7 @@ public class MainActivity extends Activity {
     public class TtsBridge {
         @JavascriptInterface
         public void speak(String text, float pitch, float rate, int id, int female) {
-            if (!ttsReady || tts == null) { done("u" + id); return; }
+            if (!ttsReady || tts == null) { if (!ttsFailed) { pendText = text; pendTag = "en-IN"; pendPitch = pitch; pendRate = rate; pendId = id; pendFemale = female; } else done("u" + id); return; }
             try {
                 Voice v = female == 1 ? femaleVoice : maleVoice;
                 if (v != null) tts.setVoice(v);
@@ -229,7 +238,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void speak2(String text, float pitch, float rate, int id, int female, String tag) {
             if (tag == null || tag.startsWith("en")) { speak(text, pitch, rate, id, female); return; }
-            if (!ttsReady || tts == null) { done("u" + id); return; }
+            if (!ttsReady || tts == null) { if (!ttsFailed) { pendText = text; pendTag = tag; pendPitch = pitch; pendRate = rate; pendId = id; pendFemale = female; } else done("u" + id); return; }
             try {
                 LangVoices lv = voicesFor(tag);
                 if (lv == null) { done("u" + id); return; }
@@ -263,6 +272,28 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface
         public void stop() { if (tts != null) tts.stop(); }
+        /** v11.4: the phone's MEDIA volume (0 = silent; the game shows a TURN SOUND UP button). */
+        @JavascriptInterface
+        public int mediaVolume() {
+            try { AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE); return am.getStreamVolume(AudioManager.STREAM_MUSIC); } catch (Exception e) { return -1; }
+        }
+        /** v11.4: turn the MEDIA volume up to at least 60% (shows the phone's volume bar). */
+        @JavascriptInterface
+        public void volumeUp() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+                        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+                        int want = Math.max(cur, Math.round(max * 0.6f));
+                        am.setStreamVolume(AudioManager.STREAM_MUSIC, want, AudioManager.FLAG_SHOW_UI);
+                    } catch (Exception e) { /* do not disturb or an old phone */ }
+                }
+            });
+        }
+        /** v11.4: "ready", "starting" or "none" (no voice engine on this phone). */
+        @JavascriptInterface
+        public String ttsStatus() { return ttsReady ? "ready" : ttsFailed ? "none" : "starting"; }
         @JavascriptInterface
         public String voices() { return voiceNames; }
     }

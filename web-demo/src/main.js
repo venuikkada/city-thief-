@@ -651,6 +651,10 @@ class Game {
     this.clock.getDelta();
     this.audio.start();
     this.music.start();
+    try {   // v11.4: the first times - where the sound is controlled
+      const n = Number(localStorage.getItem('cityThief.soundTip') || 0);
+      if (n < 2) { localStorage.setItem('cityThief.soundTip', String(n + 1)); setTimeout(() => this.hud.toast('\u{1F50A} Music and sound are ON. Hear nothing? Press your phone\'s volume UP button (MEDIA volume). Settings > TEST SOUND checks it.', 6), 2500); }
+    } catch (e) { /* private mode */ }
     this.music.setEnabled(!!settings.music);
     this.audio.setMuted(!settings.sound);
     this.controls.lockMouse();
@@ -1044,9 +1048,25 @@ class Game {
     }
   }
 
+  // v11.4: is the sound really on? The phone paused it (tap to wake) or its MEDIA volume is 0 (Android app: button).
+  checkSound() {
+    const el = document.getElementById('sound-alert');
+    if (!el) return;
+    const A = this.audio, N = window.AndroidTTS;
+    let msg = '', btn = false;
+    if ((this.mode === 'play' || this.mode === 'menu') && settings.sound) {
+      if (N && N.mediaVolume) { try { if (Number(N.mediaVolume()) === 0) { msg = 'Your phone\'s MEDIA volume is 0 - no sound'; btn = true; } } catch (e) { /* old app */ } }
+      if (!msg && A.ctx && A.needsTap && A.ctx.state !== 'running') msg = 'Sound paused by the phone - TAP HERE';
+    }
+    el.classList.toggle('hidden', !msg);
+    if (msg) { document.getElementById('sound-alert-text').textContent = '\u{1F507} ' + msg; document.getElementById('sound-alert-btn').classList.toggle('hidden', !btn); }
+  }
+
   loop() {
     requestAnimationFrame(this.loop);
     const raw = Math.min(this.clock.getDelta(), 0.05);
+    this.soundT = (this.soundT || 0) - raw;
+    if (this.soundT <= 0) { this.soundT = 0.5; try { this.checkSound(); } catch (e) { /* never break the game */ } }
     if (this.slowT > 0) { this.slowT -= raw; this.timeScale += ((this.slowT > 0 ? this.slowScale : 1) - this.timeScale) * Math.min(1, raw * 12); }
     else this.timeScale += (1 - this.timeScale) * Math.min(1, raw * 6);
     const dt = raw * this.timeScale;
@@ -1398,6 +1418,12 @@ $('btn-free').addEventListener('click', () => game.startFreeRoam());
 $('btn-job').addEventListener('click', () => { if ((game.save.unlocked || 1) < DAILY_UNLOCK) { game.hud.toast('Aaj ka Kaam unlocks after mission 5'); return; } game.startMission(DAILY_ID); });
 // v10.7: every touch, key and return to the game wakes the sound up (phones can pause it at any time).
 const wakeAudio = () => game.audio.wake();
+$('sound-alert').addEventListener('click', () => {
+  const A = game.audio, N = window.AndroidTTS;
+  try { if (!A.ctx) A.start(); A.wake(); } catch (e) { /* */ }
+  try { if (N && N.volumeUp) N.volumeUp(); } catch (e) { /* old app */ }
+  A.needsTap = false; game.checkSound();
+});
 for (const ev of ['pointerdown', 'touchstart', 'keydown']) document.addEventListener(ev, wakeAudio, { capture: true, passive: true });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeAudio(); });
 window.addEventListener('focus', wakeAudio);
@@ -1406,10 +1432,10 @@ window.__wakeAudio = wakeAudio;   // the Android app calls it after the phone's 
 $('btn-testsound').addEventListener('click', () => {
   const A = game.audio;
   A.start(); A.wake();
-  if (A.master) A.master.gain.value = 0.7;
+  if (A.master) A.master.gain.value = 0.95;
   A.gunshot('pistol', 1);
   setTimeout(() => A.footstep(0.4, 'hard', false), 450); setTimeout(() => A.footstep(0.4, 'hard', false), 800); setTimeout(() => A.horn(1, true), 1200);
-  setTimeout(() => { if (A.master) A.master.gain.value = !settings.sound || game.mode === 'paused' ? 0 : 0.7; }, 2400);
+  setTimeout(() => { if (A.master) A.master.gain.value = !settings.sound || game.mode === 'paused' ? 0 : 0.95; }, 2400);
   const st = A.ctx ? A.ctx.state : 'none';
   $('testsound-note').textContent = !settings.sound ? 'SOUND is OFF above - turn it ON.' : st === 'running' ? 'Playing: a gunshot, footsteps, a horn. Nothing? Turn up the phone\'s MEDIA volume.' : 'The phone paused the sound - tap TEST SOUND again.';
 });
@@ -1471,7 +1497,7 @@ $('btn-skip').addEventListener('click', () => { if (game.intro) game.intro.skip(
 const SITE_URL = 'https://worldly-mediumturquoise-anteater-68.hostingersite.com';
 const PLAY_URL = /^https?:$/.test(location.protocol) && !/appassets|localhost/.test(location.host) ? location.origin : SITE_URL;
 const waLink = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
-$('btn-feedback').href = waLink(`CITY THIEF feedback (v11.3)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
+$('btn-feedback').href = waLink(`CITY THIEF feedback (v11.4)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
 $('btn-share').href = waLink(`Play CITY THIEF - a free 3D Indian crime game by Venu Brushwood. 76 missions, police chases, walk into any shop. No download needed: ${PLAY_URL}`);
 
 // ---------- App: install, full screen, offline (v8) ----------

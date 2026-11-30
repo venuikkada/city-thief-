@@ -55,7 +55,7 @@ export class Music {
 
   // v9.9: just walking around the music stays soft in the background (like GTA / PUBG on foot);
   // missions, chases and fights play it full.
-  vol() { return this.enabled ? 0.55 * (this.level === 0 ? 0.5 : 1) * (this.vd ? 0.6 : 1) : 0; }
+  vol() { return this.enabled ? 0.7 * (this.level === 0 ? 0.85 : 1) * (this.vd ? 0.6 : 1) : 0; }   // v11.4: exploring music clearly audible (was half)
   // v10.4: softer while Vikram speaks, so his words are clear.
   voiceDuck(on) {
     if (!!on === !!this.vd) return;

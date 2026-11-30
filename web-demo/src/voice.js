@@ -173,9 +173,20 @@ export class Voice {
     // ONE language only. In Hindi, Telugu, Tamil ... mode only lines written in that language are
     // spoken, always with that language's own voice (never English or Hindi in between); story scenes
     // and the Hinglish lines stay as text. No voice for it on this device: silent (Settings says how to get it).
-    const lang = o.lang || 'en';
+    let lang = o.lang || 'en';
     if (lang !== getLang()) return false;
-    if (lang !== 'en' && !this.langOk()) { if (!this.noVoiceTold && this.game.hud && this.game.mode === 'play') { this.noVoiceTold = true; try { this.game.hud.toast('No voice for your language on this phone - install it: phone Settings > Languages > Text-to-speech (the mission text still shows)', 6); } catch (e) { /* */ } } return false; }
+    if (lang !== 'en' && !this.langOk()) {
+      // v11.4: no voice for the chosen language on this phone - Vikram speaks ENGLISH instead of nothing
+      // (only when the line has an English version; the text on screen stays in your language).
+      if (!this.noVoiceTold && this.game.hud && this.game.mode === 'play') { this.noVoiceTold = true; try { this.game.hud.toast('No voice for your language on this phone - Vikram speaks English. To hear your language: phone Settings > Languages > Text-to-speech > install it', 7); } catch (e) { /* */ } }
+      const en = o.en && !/[^\x00-\x7F₹]/.test(o.en) ? o.en : null;
+      if (!en) return false;
+      text = en; lang = 'en';
+    }
+    if (this.native && this.native.ttsStatus) {   // v11.4: no voice engine at all on this phone - say how to get one (once)
+      let st = ''; try { st = String(this.native.ttsStatus()); } catch (e) { st = ''; }
+      if (st === 'none') { if (!this.noEngineTold && this.game.hud && this.game.mode === 'play') { this.noEngineTold = true; try { this.game.hud.toast('This phone has no text-to-speech voice - install "Speech Services by Google" from the Play Store to hear Vikram', 7); } catch (e) { /* */ } } return false; }
+    }
     const prio = o.prio ?? 1, now = performance.now();
     if (this.cur && this.speaking && prio <= this.cur.prio) {
       // Busy: small talk waits its turn (a greeting, then the answer); old lines are dropped.
@@ -205,7 +216,8 @@ export class Voice {
       } catch (e) { this.done(); return false; }
       return true;
     }
-    if (!this.web || !this.voices.list.length) { this.done(); return false; }
+    if (!this.web) { this.done(); return false; }   // v11.4: an empty voice list still speaks (the browser's own voice)
+    if (!this.webOk && (this.webFail || 0) >= 3) { this.done(); return false; }   // v11.4: this browser's speech never starts - stop waiting for it
     try {
       this.web.cancel();
       const u = new SpeechSynthesisUtterance(clean);
@@ -214,6 +226,8 @@ export class Voice {
       u.lang = (v && v.lang) || langTag(lang);
       if (v) { try { u.voice = v; } catch (e) { /* some browsers refuse the voice object: the language alone still speaks */ } }
       u.pitch = pitch; u.rate = rate; u.volume = this.game.settingsVolume ?? 1;
+      this.cur.t0 = now;
+      u.onstart = () => { this.webOk = true; if (this.cur && this.cur.id === id) this.cur.started = true; };
       u.onend = () => { if (this.cur && this.cur.id === id) this.done(); };
       u.onerror = () => { if (this.cur && this.cur.id === id) this.done(); };
       this.web.speak(u);
@@ -228,6 +242,8 @@ export class Voice {
     if (!this.cur) return false;
     const now = performance.now();
     if (now > this.hardEnd) { this.done(); return false; }
+    // v11.4: the browser took the line but never started speaking (no speech engine): do not hold the subtitles
+    if (this.web && !this.cur.started && this.cur.t0 && now - this.cur.t0 > (this.webOk ? 2000 : 3500)) { this.webFail = (this.webFail || 0) + 1; this.done(); return false; }
     if (this.web && !this.web.speaking && !this.web.pending && now > this.busyUntil - 200) { this.done(); return false; }
     return true;
   }
@@ -280,6 +296,7 @@ export class Voice {
 
   update(dt) {
     const g = this.game;
+    if (this.web && !this.voices.list.length && (this.repick || 0) < 20) { this.repickT = (this.repickT || 0) - dt; if (this.repickT <= 0) { this.repickT = 2; this.repick = (this.repick || 0) + 1; try { this.pickVoices(); } catch (e) { /* */ } } }   // v11.4
     if (!this.enabled || g.mode !== 'play') return;
     if (this.queue.length && !this.speaking) {
       const [who, text, o] = this.queue.shift();
@@ -299,7 +316,8 @@ export class Voice {
           } else {
             // v10.4: other languages - the mission box sentence, spoken ("స్టెప్ 3. రవి, వెళ్ళి అతనితో మాట్లాడాలి.").
             const s = speakTask(raw);
-            if (s) this.say('VIKRAM', (n ? stepWord(n) + ' ' : '') + s, { prio: 2, lang: getLang() });
+            const en = x ? (n ? `Step ${n}. ${(n === 1 ? 'First, I have to {x}.' : pick(SAY_STEP)).replace('{x}', x)}` : pick(SAY_OBJ).replace('{x}', x)) : null;
+            if (s) this.say('VIKRAM', (n ? stepWord(n) + ' ' : '') + s, { prio: 2, lang: getLang(), en });
           }
           this.lastSpokeObj = g.time;
         }
@@ -320,7 +338,7 @@ export class Voice {
       const how = this.reminders > 0 && m.stepInfo ? m.stepInfo().how : null;
       const tip = how && how.lines && how.lines[0] ? ' ' + String(how.lines[0]).replace(/\b[A-Z]{2,}\b/g, (w) => w.toLowerCase()) : '';
       if (getLang() === 'en') { if (x) { const en = pick(SAY_REMIND).replace('{x}', x) + tip; this.say('VIKRAM', en, { prio: 2, lang: 'en', en }); } }
-      else this.say('VIKRAM', remindSpeech(m.objectiveText) + tip, { prio: 2, lang: getLang() });
+      else this.say('VIKRAM', remindSpeech(m.objectiveText) + tip, { prio: 2, lang: getLang(), en: x ? pick(SAY_REMIND).replace('{x}', x) : null });
       g.hud.toast(getLang() === 'en' ? m.objectiveText : remindText(m.objectiveText));
       this.idleT = 0; this.reminders++;
     }
