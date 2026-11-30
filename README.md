@@ -137,6 +137,16 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   a voice object the browser refuses; when the phone has no voice for your language it says how to install
   it; reminders come at the normal pace when you stand still, even with police about. New spoken task line for
   the rooftop runs, and help lines (all 10 languages) for 27 new kinds of steps that only had a generic line.
+- **v11.2: climb ANY wall, easy jumping:** every building (all heights, the glass towers too), shop, shed,
+  stall, crate, the sea wall and a mission's solid blocks can be climbed - walk up to it (it can be up to about
+  50 degrees to a side, he turns to it) and tap JUMP when it says CLIMB (yellow, pulsing, with a TAP TO CLIMB
+  label; the first times a message says where the button is). A real climbing pose, faster on tall buildings
+  (a tower takes about 4 s). He stands on the real roof (deco buildings: on the white crown; towers: on the
+  roof slab) and on low tops (crates, stalls, the sea wall) without being pushed off. Not at an open shop
+  door (you walk in). Jumping: a bit higher (1.3 m) and more forgiving timing; LEAP finds the next roof
+  straight ahead or a little to a side, gaps up to 10 m, always with a real hop (leaps down to a much lower
+  roof used to stop dead); sprinting off a roof edge toward a roof up to 6 m away leaps by itself (walk off
+  slowly to drop down).
 - **v10.8: Vikram shouts what to do when the police corner him:** surrounded (3+ cops within 15 m, or a cop
   grabbed him): a big SURROUNDED! and, loud and at once in the player's language, "Surrounded! Run into any
   building, throw a bomb and fire!" (not again for 35 s). The police helicopter watching him (its spotlight on

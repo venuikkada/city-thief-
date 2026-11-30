@@ -410,6 +410,7 @@ export class World {
       this.addBox(bx - nx * 0.2, top + 0.6 + bh / 2, bz - nz * 0.2, nx ? 0.2 : bw, bh + 1.2, nz ? 0.2 : bw, 0x3a3a3a);
     }
     const solid = this.addSolid(x0, z0, x1, z1, top - FOOT_TOP);
+    solid.roofY = style.deco ? top + 1.2 : top + 0.06;   // v11.2: where his feet go on the roof (deco buildings: on the white crown)
     this.doors.push({ ...door, id: this.doors.length, kind: 'shop', sign: signIdx, x0, z0, x1, z1, top, solid, ceil: 3.5 });
   }
 
@@ -497,6 +498,7 @@ export class World {
       if (r() < 0.6) this.addBox(cx + 3, FOOT_TOP + h + 6, cz + 3, 0.25, 9, 0.25, 0xcccccc);
       this.add('glow', part(BOX, new THREE.Color(4, 0.4, 0.3), cx + 3, FOOT_TOP + h + 10.6, cz + 3, 0.5, 0.5, 0.5), cx, cz);
       const solid = this.addSolid(tx0, tz0, tx1, tz1, h);
+      solid.roofY = FOOT_TOP + h + 0.8;   // v11.2: the tower's roof slab
       this.doors.push({ ...door, id: this.doors.length, kind: 'tower', sign: -1, x0: tx0, z0: tz0, x1: tx1, z1: tz1, top: FOOT_TOP + h, solid, ceil: 4.6 });
     }
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;

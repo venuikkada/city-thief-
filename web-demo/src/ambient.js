@@ -225,7 +225,7 @@ export function buildWarehouse(game) {
   p.push(part(BOX, 0x7d6a58, (x0 + x1) / 2, y + h / 2, (z0 + z1) / 2, x1 - x0, h, z1 - z0));
   p.push(part(BOX, 0x8a3b2a, (x0 + x1) / 2, y + h + 0.15, (z0 + z1) / 2, x1 - x0 + 0.6, 0.3, z1 - z0 + 0.6));
   p.push(part(BOX, 0x2a2622, -38, y + 1.8, z0 - 0.02, 4, 3.6, 0.05));   // big dark door
-  solid(x0, z0, x1, z1, h);
+  solid(x0, z0, x1, z1, h).roofY = y + h + 0.3;   // (v11.2: the red roof sheet is what he stands on)
   // Crates and barrels to hide behind.
   const crates = [[-42, 30, 1.6, 1.2], [-40.4, 30.2, 1.2, 1.2], [-28, 34, 2.4, 1.3], [-36, 27, 1.4, 1.1], [-30, 27.5, 1.2, 1.2], [-44, 34.5, 1.2, 2.2]];
   for (const [x, z, s, hh] of crates) {
