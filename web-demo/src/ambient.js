@@ -334,6 +334,8 @@ export class Pickups {
   // sight_x2 / sight_x4 / sight_x8 (scopes), ammo, health (only when hurt), cash (money dropped by
   // gangsters), bag (mission cash bag), intel (papers), gold (gold bars).
   spawn(type, x, z, opts = {}) {
+    const hm = this.game.mission;
+    if (type === 'health' && hm && hm.hard && !hm.done) return null;   // v11.5: no free health packs in a hard mission
     const g = new THREE.Group();
     const y = this.game.world.groundAt(x, z);
     let body;

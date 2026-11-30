@@ -990,3 +990,9 @@ body.editing #btn-special { display: flex !important; }
 #sound-alert.hidden { display: none; }
 #sound-alert button { border: 0; border-radius: 9px; padding: 6px 12px; background: #ffc531; color: #1b1300; font-weight: 900; font-size: 13px; }
 #sound-alert button.hidden { display: none; }
+
+/* v11.5 hard missions */
+#result-tip { margin: 4px 0 8px; padding: 6px 10px; border-radius: 8px; background: rgba(255, 197, 49, 0.14); border: 1px solid rgba(255, 197, 49, 0.45); color: #ffe08a; font-weight: 800; font-size: 13px; }
+#result-tip.hidden { display: none; }
+.mcard .easy.hard { background: #c0392b; color: #fff; }
+.mcard .chal { margin-top: 3px; color: #ffc531; font-weight: 800; font-size: 11px; }

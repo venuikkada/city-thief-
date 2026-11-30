@@ -758,7 +758,9 @@ export class Player {
 
   // Health slowly comes back when you are not hit for a while.
   regen(dt) {
-    if (!this.dead && this.health < this.maxHealth && this.game.time - this.lastHurt > 4) this.health = Math.min(this.maxHealth, this.health + 8 * dt);
+    const m = this.game.mission, hard = m && m.hard && !m.done;
+    const cap = hard ? this.maxHealth * 0.6 : this.maxHealth;   // v11.5: no free full heal in a hard mission
+    if (!this.dead && this.health < cap && this.game.time - this.lastHurt > (hard ? 6 : 4)) this.health = Math.min(cap, this.health + (hard ? 4 : 8) * dt);
   }
 
   // Hand fight: a punch (or a hit with the gun) at a cop or gangster right next to him.

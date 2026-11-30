@@ -23,7 +23,7 @@ const MAX = 72;
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
 
 // Big blast: count the people it took down -> DHAMAKA! (slow motion and a bonus).
-function dhamaka(g, x, y, z, r, size, byPlayer) {
+export function dhamaka(g, x, y, z, r, size, byPlayer) {
   const k0 = g.stats.kills;
   g.fx.explosion(x, y, z, size);
   g.blast(x, z, r, null, byPlayer);

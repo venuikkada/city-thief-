@@ -10,6 +10,7 @@ import { LiveStream, ColorClouds, Rhythm } from './specials.js';
 import { moreMissions, INTROS } from './missions2.js';
 import { installActs, ACTS } from './acts.js';
 import { storyV11 } from './story11.js';
+import { HardRun, PLANS, CHALLENGES, TWIST_NAME, bodyguardSteps } from './hard11.js';   // v11.5 hard missions
 import { dailyDef, dailyInfo, todayKey, DAILY_ID, DAILY_UNLOCK } from './daily11.js';
 export { dailyInfo, todayKey, DAILY_ID, DAILY_UNLOCK };
 import { part, mergeParts, BOX, vertexColorGlow } from './mesh.js';
@@ -1214,7 +1215,9 @@ export class MissionRunner {
     // v8: missions run in three acts (plan, job, getaway). fromAct = restart at a checkpoint.
     this.fromAct = opts.fromAct || 1; this.act = 0; this.totalElapsed = 0; this.clockT = 0;
     this.retried = this.fromAct > 1;   // v11: back from a checkpoint after a failure - 3 stars need a run with no failure
-    this.easy = def.id <= 5;   // v10.6: missions 1-5 are easy (about 5-10 minutes): see acts.js
+    // v11.5: every story mission is HARD (no easy missions 1-5 any more); EASY RETRY after 3 fails on an act
+    this.hardOn = !!def.hardPlan && !def.daily; this.easyRetry = !!opts.easyRetry;
+    this.easy = !this.hardOn && def.id <= 5;   // v10.6: missions 1-5 were easy (about 5-10 minutes): see acts.js
     this.challenge = def.acts && !this.easy ? 1.25 : 1;   // the job is harder than before (not in the easy missions)
     this.elapsed = 0; this.timeLeft = null; this.done = false;
     this.vars = {}; this.ents = []; this.objectiveText = '';
@@ -1222,16 +1225,26 @@ export class MissionRunner {
     this.cashEarned = 0; this.music = 1; this.holdStars = false;
     this.taskNo = 0; this.taskOpen = false;   // v9.5: one task after another, numbered on the HUD
     this.here = opts.here || null;   // v10.3: started from the orange M in the city - the mission begins right there
+    if (this.hardOn) this.hard = new HardRun(game, this);   // (before the steps: they read it)
     this.steps = def.steps(this); this.si = -1;
     // "EARLIER..." flashback: what Vikram did before the theft (skippable).
     if (def.intro && !game.noIntros && this.fromAct <= 1) {
       let done = false;
       this.steps.unshift({
-        start: (g) => { done = false; g.playIntro(def.intro, () => { done = true; g.hud.card(`MISSION ${def.id}${def.id <= 5 ? ' · EASY · ABOUT 5-10 MIN' : ''}`, def.title.toUpperCase(), def.brief); }); },
+        start: (g, m) => { done = false; g.playIntro(def.intro, () => { done = true; m.showCard(); }); },
         update: () => done,
       });
       this.hasIntro = true;
     }
+  }
+
+  // The mission card: v11.5 HARD, the expected time, the par for 2 stars and the optional 3-star challenge.
+  showCard() {
+    const g = this.game, d = this.def, P = d.hardPlan;
+    if (!this.hardOn || !P) { g.hud.card(`MISSION ${d.id}${this.easy ? ' · EASY · ABOUT 5-10 MIN' : ''}`, d.title.toUpperCase(), d.brief); return; }
+    const C = CHALLENGES[P.challenge], mm = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    g.hud.card(`MISSION ${d.id} · HARD${this.easyRetry ? ' · EASY RETRY (max 1 star)' : ''} · ABOUT ${P.exp[0]}-${P.exp[1]} MIN`, d.title.toUpperCase(),
+      `${d.brief}<br><b>&#9733;&#9733; PAR ${mm(P.par)} with no checkpoint restart · &#9733;&#9733;&#9733; ${C ? C.text : ''}</b>`);
   }
 
   objective(text) {
@@ -1306,7 +1319,8 @@ export class MissionRunner {
       this.ents.push(e);
       if (e.rig && !e.isOfficer && e.noInteract === undefined && !e.missionTalk) e.noInteract = true;
       // Harder jobs: enemies take more hits and hit harder (bosses even more).
-      if (e.isOfficer && this.def.acts && this.act === 2 && !this.easy && !e.boosted && (e.gang || e.forceHostile || e.boss)) {
+      if (this.hard && e.isOfficer) this.hard.onTrack(e);   // v11.5: by chapter (all acts), armour, tactics, bosses
+      else if (e.isOfficer && this.def.acts && this.act === 2 && !this.easy && !e.boosted && (e.gang || e.forceHostile || e.boss)) {
         e.boosted = true;
         const k = e.boss ? 1.5 : 1.35;
         e.health = e.maxHealth = Math.round(e.maxHealth * k); e.dmgMul = (e.dmgMul || 1) * 1.2;
@@ -1329,7 +1343,7 @@ export class MissionRunner {
     const g = this.game, d = this.def;
     // v11: the mission's props (rooftops, train, fort...) - built at the start AND when it restarts at a checkpoint.
     if (d.build) { try { d.build(g, this); } catch (e) { console.warn('mission props', e); } }
-    if (!this.hasIntro) g.hud.card(`MISSION ${d.id}${this.easy ? ' · EASY · ABOUT 5-10 MIN' : ''}`, d.title.toUpperCase(), d.brief);
+    if (!this.hasIntro) this.showCard();
     if (!d.acts) {   // three-act missions start their timer and set-up when the job (act 2) starts
       if (d.timer) this.timer(d.timer);
       if (d.setup) d.setup(g, this);
@@ -1368,8 +1382,9 @@ export class MissionRunner {
     }
     if (this.timeLeft !== null && g.mode === 'play') {
       this.timeLeft -= dt;
-      if (this.timeLeft <= 0) { this.fail('Time is up'); return; }
+      if (this.timeLeft <= 0) { this.fail(this.timerWhy || 'Time is up'); return; }
     }
+    if (this.hard) { try { this.hard.update(dt); } catch (e) { console.warn('hard', e); } }
     if (this.def.watch && this.inJob) this.def.watch(g, this, dt);
     // v11: mission props that move (saris in the wind, the train, cable cars, the giant wheel...).
     if (this.anims && this.anims.length && g.mode === 'play') for (const f of this.anims) { try { f(dt, g, this); } catch (e) { /* never break the mission */ } }
@@ -1407,13 +1422,24 @@ export class MissionRunner {
     this.done = true; this.passed = true;
     const g = this.game, d = this.def;
     g.hud.setSteps(null);
-    const time = this.totalElapsed || this.elapsed, target = targetOf(d);
-    let clean = !this.retried;
-    try { if (clean && d.clean && d.clean(g, this) === false) clean = false; } catch (e) { /* a rating can never block the result */ }
-    let stars = time <= target ? 2 : 1;
-    if (stars === 2 && clean) stars = 3;
-    if (this.vars.route === 'quiet' && clean) stars = 3;
-    this.result = { time, target, clean, fresh: this.fromAct <= 1 };
+    const time = this.totalElapsed || this.elapsed, target = this.hardOn && d.hardPlan ? d.hardPlan.par : targetOf(d);
+    let clean = !this.retried, stars, challenge = null;
+    if (this.hardOn && d.hardPlan) {
+      // v11.5: 1 = finished; 2 = under par with no checkpoint restart; 3 = 2 + the optional challenge. EASY RETRY: 1 at most.
+      const C = CHALLENGES[d.hardPlan.challenge];
+      let ok = false; try { ok = !!(C && C.check(this)); } catch (e) { ok = false; }
+      challenge = { text: C ? C.text : '', ok };
+      stars = time <= target && !this.retried ? 2 : 1;
+      if (stars === 2 && ok) stars = 3;
+      if (this.easyRetry) stars = 1;
+      clean = ok;
+    } else {
+      try { if (clean && d.clean && d.clean(g, this) === false) clean = false; } catch (e) { /* a rating can never block the result */ }
+      stars = time <= target ? 2 : 1;
+      if (stars === 2 && clean) stars = 3;
+      if (this.vars.route === 'quiet' && clean) stars = 3;
+    }
+    this.result = { time, target, clean, fresh: this.fromAct <= 1, challenge, easyRetry: this.easyRetry, retried: this.retried };
     const bonuses = [['MISSION REWARD', d.reward], ['STARS BONUS', stars * 150]];
     if (this.timeLeft !== null) bonuses.push(['TIME BONUS', Math.round(this.timeLeft) * 4]);
     if (this.stats.heads) bonuses.push([`HEADSHOTS x${this.stats.heads}`, this.stats.heads * 50]);
@@ -1442,6 +1468,7 @@ export class MissionRunner {
       else if (e.remove) e.remove();
     }
     this.ents = [];
+    if (this.hard) { try { this.hard.cleanup(); } catch (e) { /* */ } }   // v11.5
     if (g.platforms) { g.platforms.clear(); g.player.plat = null; }   // v11: rooftops, decks, cable cars
     if (g.special) g.setSpecial(null);                                // v11: the mission's own button
     if (this.def.unbuild) { try { this.def.unbuild(g, this); } catch (e) { /* never block the cleanup */ } }
@@ -1490,5 +1517,17 @@ export function dailyJob(date) { return dailyDef(H11, date || new Date()); }
     if (A) ACTS[d.id] = A;
   }
 }
+// v11.5 HARD: every story mission gets its plan (twists, challenge, par); mission 46 gets a real boss fight
+// (Neta's bodyguard, three phases) before the chase.
+for (const d of MISSIONS) if (PLANS[d.id]) d.hardPlan = PLANS[d.id];
+{
+  const d46 = MISSIONS.find((q) => q.id === 46);
+  if (d46) {
+    const core = d46.steps;
+    d46.steps = (m) => { const st = core(m); const i = st.findIndex((q) => /neta is running/i.test(q.label || '')); if (i >= 0) st.splice(i, 0, ...bodyguardSteps()); return st; };
+  }
+}
 // v8: every mission becomes THE PLAN + THE JOB + THE GETAWAY (with checkpoints at each act).
 installActs(MISSIONS, { place, act, say, wait, goTo, hold, collect, missionCar, THREE });
+for (const d of MISSIONS) if (d.hardPlan) d.reward = Math.round((d.reward * 1.5) / 100) * 100;   // v11.5: longer, harder missions pay 1.5x
+export { TWIST_NAME, CHALLENGES };

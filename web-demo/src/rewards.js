@@ -16,6 +16,7 @@ export const RANKS = [
 export const DAILY = [500, 750, 1000, 1500, 2000, 3000, 5000];
 
 export const SHOP = [
+  { id: 'ammobox', name: 'AMMO BOX', desc: 'Full ammo for every gun at the start of your next mission (ammo is limited in missions)', price: 400, rank: 0, icon: '📦', consumable: true },
   { id: 'armour', name: 'BODY ARMOUR', desc: 'Start every mission with armour (+60)', price: 1500, rank: 0, icon: '🦺' },
   { id: 'nitro', name: 'NITRO TANK', desc: 'Nitro lasts twice as long', price: 2000, rank: 0, icon: '⚡' },
   { id: 'mags', name: 'BIG MAGAZINES', desc: '+50% bullets in every gun', price: 2500, rank: 1, icon: '🔫' },
@@ -128,11 +129,14 @@ export class Rewards {
   }
 
   // ---- Shop ----
-  canBuy(item) { return !this.has(item.id) && this.save.coins >= item.price && this.rank >= item.rank; }
+  canBuy(item) { return (item.consumable || !this.has(item.id)) && this.save.coins >= item.price && this.rank >= item.rank; }
+  // v11.5: AMMO BOXES are used up (one at the start of a mission).
+  useAmmoBox() { if (!(this.save.ammoBoxes > 0)) return false; this.save.ammoBoxes--; writeSave(this.save); return true; }
   buy(id) {
     const item = SHOP.find((i) => i.id === id);
     if (!item || !this.canBuy(item)) return false;
     this.save.coins -= item.price;
+    if (item.consumable) { this.save.ammoBoxes = (this.save.ammoBoxes || 0) + 1; writeSave(this.save); return true; }   // v11.5
     this.save.items.push(id);
     if (item.weapon && !this.save.weapons.includes(id)) this.save.weapons.push(id);
     writeSave(this.save);

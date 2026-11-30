@@ -18,7 +18,8 @@ import { Effects } from './weapons.js';
 import { Driving } from './driving.js';
 import { Platforms } from './platforms.js';
 import { buildStreetLife, buildWarehouse, Pickups, SpotLife, AmbientPerson } from './ambient.js';
-import { MISSIONS, CHAPTERS, MissionRunner, loadSave, writeSave, missionCar, targetOf, clockOf, dailyJob, dailyInfo, todayKey, DAILY_ID, DAILY_UNLOCK } from './missions.js';
+import { MISSIONS, CHAPTERS, MissionRunner, loadSave, writeSave, missionCar, targetOf, clockOf, dailyJob, dailyInfo, todayKey, DAILY_ID, DAILY_UNLOCK, CHALLENGES } from './missions.js';
+import { failTip } from './hard11.js';   // v11.5
 import { Director } from './director.js';
 import { Music } from './music.js';
 import { Rewards, RANKS, SHOP, DAILY, rankOf, rankProgress } from './rewards.js';
@@ -768,6 +769,11 @@ class Game {
     this.music.passed();
     this.slowmo(1.2, 0.35);
     if (def.daily) { this.dailyPassed(def, res); return; }
+    if (res.stars === 3 && (this.save.stars[def.id] || 0) < 3 && def.hardPlan) {   // v11.5: the first 3 stars pay +25%
+      const sum = res.bonuses.reduce((a, b) => a + b[1], 0);
+      res = { ...res, bonuses: [...res.bonuses, ['FIRST 3 STARS +25%', Math.round(sum * 0.25)]] };
+    }
+    this.logMission(def, true);
     const total = res.bonuses.reduce((a, b) => a + b[1], 0);
     const xpBefore = this.save.xp;
     this.save.coins += total;
@@ -813,7 +819,22 @@ class Game {
     this.hud.showBig('MISSION FAILED', '#ff4a3d', 2.5);
     this.music.failed();
     const m = this.mission;
-    setTimeout(() => { if (this.mission === m) this.showResult(false, 0, reason + '. Try again!', def); }, 2200);
+    // v11.5: fails per mission and act (this session): after 3 on the same act, EASY RETRY is offered
+    const act = m && m.act ? m.act : 1;
+    const F = this.actFails || (this.actFails = {}), k = `${def.id}:${act}`;
+    F[k] = (F[k] || 0) + 1;
+    this.missionFails = this.missionFails || {}; this.missionFails[def.id] = (this.missionFails[def.id] || 0) + 1;
+    this.lastFailAct = act; this.lastFailReason = reason;
+    this.logMission(def, false);
+    setTimeout(() => { if (this.mission === m) this.showResult(false, 0, reason + '.', def, { act, fails: F[k], tip: failTip(reason) }); }, 2200);
+  }
+
+  // v11.5 hidden timer log (for testing): mission id, play time and fails, in the browser console.
+  logMission(def, passed) {
+    const m = this.mission;
+    if (!m || def.daily) return;
+    const t = Math.round(m.totalElapsed || m.elapsed || 0);
+    console.log(`[CITY THIEF] mission ${def.id} ${passed ? 'PASSED' : 'FAILED'} time ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} (${t} s) act ${m.act || 1} fails ${(this.missionFails && this.missionFails[def.id]) || 0}${m.easyRetry ? ' easy-retry' : ''}`);
   }
 
   showResult(passed, stars, text, def, res) {
@@ -839,11 +860,18 @@ class Game {
     const next = document.getElementById('btn-next');
     next.classList.toggle('hidden', !passed || !!def.daily || !MISSIONS.find((m) => m.id === def.id + 1));
     this.lastDef = def;
-    // Failed in act 2 or 3? Offer the checkpoint.
-    const cp = this.checkpoint, cpBtn = document.getElementById('btn-retry-cp');
-    const useCp = !passed && cp && cp.id === def.id && cp.act >= 2;
+    // Failed? v11.5: the act starts again (not the whole mission). Act 1 = from the start.
+    const cp = this.checkpoint, cpBtn = document.getElementById('btn-retry-cp'), easyBtn = document.getElementById('btn-easy-retry');
+    const hardFail = !passed && def && def.hardPlan && res && res.act;
+    const actN = hardFail ? res.act : cp && cp.id === def.id ? cp.act : 1;
+    const useCp = !passed && (hardFail || (cp && cp.id === def.id && cp.act >= 2));
     cpBtn.classList.toggle('hidden', !useCp);
-    if (useCp) cpBtn.textContent = `RETRY FROM CHECKPOINT (ACT ${cp.act})`;
+    if (useCp) cpBtn.textContent = hardFail ? `RETRY ACT ${actN}` : `RETRY FROM CHECKPOINT (ACT ${cp.act})`;
+    this.retryAct = actN;
+    document.getElementById('btn-retry').textContent = !passed ? 'RESTART MISSION' : 'RETRY';
+    if (easyBtn) { const showEasy = hardFail && res.fails >= 3; easyBtn.classList.toggle('hidden', !showEasy); if (showEasy) easyBtn.textContent = `EASY RETRY (ACT ${actN}) · max 1 star`; }
+    const tipEl = document.getElementById('result-tip');
+    if (tipEl) { tipEl.textContent = !passed && res && res.tip ? `TIP: ${res.tip}` : passed && res && res.challenge ? `${res.challenge.ok ? '✓' : '✗'} CHALLENGE: ${res.challenge.text}${res.easyRetry ? ' · EASY RETRY = 1 star' : res.retried ? ' · checkpoint restart = no 2nd star' : ''}` : ''; tipEl.classList.toggle('hidden', !tipEl.textContent); }
     this.showScreen('result-screen');
   }
 
@@ -985,7 +1013,7 @@ class Game {
     this.camera3p.aimSensitivity = Number(settings.aim);
     this.camera3p.invert = !!settings.invert;
     this.difficulty = Number(settings.diff) || 1;
-    this.aimAssist = !!settings.assist;
+    this.aimAssist = !!settings.assist; this.aimAssistSetting = this.aimAssist;
     this.driving.mode = settings.drive === 'buttons' ? 'buttons' : 'joystick';
     document.body.classList.toggle('drive-buttons', this.driving.mode === 'buttons');
     document.documentElement.style.setProperty('--bs', settings.btn);
@@ -1273,7 +1301,7 @@ function renderMissionList() {
       const st = game.save.stars[m.id] || 0, best = game.save.best[m.id];
       const card = document.createElement('div');
       card.className = 'mcard' + (locked ? ' locked' : '');
-      card.innerHTML = `<div class="num">${m.id}</div><div><div class="t">${m.title}${locked ? ' &#128274;' : ''}${m.id <= 5 ? ' <span class="easy">EASY · 5-10 MIN</span>' : ''}</div><div class="d">${locked ? 'Finish the mission before to unlock.' : m.brief}</div></div>
+      card.innerHTML = `<div class="num">${m.id}</div><div><div class="t">${m.title}${locked ? ' &#128274;' : ''}${m.hardPlan ? ` <span class="easy hard">HARD · ${m.hardPlan.exp[0]}-${m.hardPlan.exp[1]} MIN</span>` : m.id <= 5 ? ' <span class="easy">EASY · 5-10 MIN</span>' : ''}</div><div class="d">${locked ? 'Finish the mission before to unlock.' : m.brief}${!locked && m.hardPlan && CHALLENGES[m.hardPlan.challenge] ? `<div class="chal">&#9733;&#9733;&#9733; ${CHALLENGES[m.hardPlan.challenge].text}</div>` : ''}</div></div>
         <div class="s">${[0, 1, 2].map((i) => `<span class="${i < st ? '' : 'off'}">&#9733;</span>`).join('')}${best ? `<span class="best">BEST ${clockOf(best)}</span>` : ''}<div class="cash">&#8377;${m.reward.toLocaleString('en-IN')}</div></div>`;
       if (!locked) card.addEventListener('click', () => game.startMission(m.id));
       list.appendChild(card);
@@ -1315,14 +1343,14 @@ function renderShop() {
   $('shop-coins').textContent = game.save.coins.toLocaleString('en-IN');
   list.innerHTML = '';
   for (const it of SHOP) {
-    const owned = R.has(it.id), rankOk = R.rank >= it.rank;
+    const owned = !it.consumable && R.has(it.id), rankOk = R.rank >= it.rank;
     const d = document.createElement('div');
     d.className = 'scard' + (owned ? ' owned' : '');
     let btn;
     if (owned) btn = `<span class="own">${tr('OWNED')} &#10003;</span>`;
     else if (!rankOk) btn = `<span class="need">RANK: ${RANKS[it.rank].name}</span>`;
     else btn = `<button class="buy${game.save.coins >= it.price ? '' : ' poor'}">&#8377;${it.price.toLocaleString('en-IN')}</button>`;
-    d.innerHTML = `<div class="ic">${it.icon}</div><div class="nm">${it.name}</div><div class="ds">${it.desc}</div>${btn}`;
+    d.innerHTML = `<div class="ic">${it.icon}</div><div class="nm">${it.name}${it.consumable ? ` <small>(you have ${game.save.ammoBoxes || 0})</small>` : ''}</div><div class="ds">${it.desc}</div>${btn}`;
     const b = d.querySelector('button');
     if (b) b.addEventListener('click', () => {
       if (R.buy(it.id)) { game.music.start(); game.music.cash(); renderShop(); updateMenu(); }
@@ -1475,7 +1503,8 @@ $('btn-pause-explore').addEventListener('click', () => game.continueFree());
 $('btn-explore').addEventListener('click', () => game.continueFree());
 $('btn-next').addEventListener('click', () => game.startMission(game.lastDef.id + 1));
 $('btn-retry').addEventListener('click', () => game.startMission(game.lastDef.id));
-$('btn-retry-cp').addEventListener('click', () => { const cp = game.checkpoint; game.startMission(game.lastDef.id, { fromAct: cp && cp.id === game.lastDef.id ? cp.act : 1 }); });
+$('btn-retry-cp').addEventListener('click', () => { const cp = game.checkpoint, d = game.lastDef; const act = d.hardPlan && game.retryAct ? game.retryAct : cp && cp.id === d.id ? cp.act : 1; game.startMission(d.id, { fromAct: act > 1 && cp && cp.id === d.id ? act : 1 }); });
+$('btn-easy-retry').addEventListener('click', () => { const cp = game.checkpoint, d = game.lastDef, act = game.retryAct || 1; game.startMission(d.id, { fromAct: act > 1 && cp && cp.id === d.id ? act : 1, easyRetry: true }); });   // v11.5
 $('btn-result-menu').addEventListener('click', () => game.goMenu());
 // v11: SHARE the result - "Can you beat me? Play City Thief" - with the phone's share sheet, else WhatsApp.
 $('btn-share-result').addEventListener('click', () => shareResult());
@@ -1497,7 +1526,7 @@ $('btn-skip').addEventListener('click', () => { if (game.intro) game.intro.skip(
 const SITE_URL = 'https://worldly-mediumturquoise-anteater-68.hostingersite.com';
 const PLAY_URL = /^https?:$/.test(location.protocol) && !/appassets|localhost/.test(location.host) ? location.origin : SITE_URL;
 const waLink = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
-$('btn-feedback').href = waLink(`CITY THIEF feedback (v11.4)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
+$('btn-feedback').href = waLink(`CITY THIEF feedback (v11.5)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
 $('btn-share').href = waLink(`Play CITY THIEF - a free 3D Indian crime game by Venu Brushwood. 76 missions, police chases, walk into any shop. No download needed: ${PLAY_URL}`);
 
 // ---------- App: install, full screen, offline (v8) ----------

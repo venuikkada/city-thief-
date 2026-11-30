@@ -19,6 +19,7 @@ import * as K from './mkit.js';
 import { dist, yawOf, pick } from './util.js';
 import { setPieceStep, setPieceKind } from './setpieces.js';
 import { LINES, HALF_ROAD } from './world.js';
+import * as HD from './hard11.js';   // v11.5 hard missions
 
 const PI = Math.PI;
 
@@ -724,6 +725,7 @@ function heatStep(base) {
     start: (g, m) => {
       const n = base || 0;
       if (n > 0 && g.dispatch.stars < n) { g.dispatch.setStars(n); g.say([['POLICE RADIO', pick(HEAT_RADIO)]]); }
+      if (m.hard) m.hard.loseStart = g.time;
       had = g.dispatch.stars > 0;
       m.objective(LOSE_TEXT);
       m.music = 2;
@@ -733,7 +735,7 @@ function heatStep(base) {
     },
     update: (g, m) => {
       const D = g.dispatch;
-      if (D.stars === 0) { m.music = 1; g.hud.hideProgress(); if (had) g.hud.showBig('HEAT IS OFF', '#4dff66', 1.6); g.pins = []; return true; }
+      if (D.stars === 0) { m.music = 1; g.hud.hideProgress(); if (had) g.hud.showBig('HEAT IS OFF', '#4dff66', 1.6); g.pins = []; if (m.hard && m.hard.loseStart != null) m.hard.loseT = g.time - m.hard.loseStart; return true; }
       had = true;
       const dh = m.vars.dadiHouse;
       if (dh) {
@@ -760,11 +762,13 @@ function stashStep(A, H, id) {
     kind: 'stash', label: A.loot && A.loot !== 'nothing' ? `Take ${A.loot} to the safehouse and meet ${title(A.end[0])}` : `Lie low at the safehouse with ${title(A.end[0])}`,
     start: (g, m) => {
       phase = 0; backupDone = false; A = A0;
-      m.vars.needBackup = false;   // v11: no extra trap unless the mission's story has one (A.twist)
+      m.vars.needBackup = !!m.vars.hardBlocked;   // v11: no extra trap unless the story has one; v11.5: the 'route blocked' twist
+      // v11.5: the rest of the chapter's enemy count waits at the safehouse (a real getaway, not a walk home)
+      if (m.hard && !A.twist && !m.hard.boss) { const left = m.hard.target - m.hard.spawned; if (left >= 2) A = { ...A, twist: 'hard', ambN: Math.min(m.hard.ch >= 6 ? 7 : 6, Math.round(left * (m.easyRetry ? 0.75 : 1))) }; }
       const P = g.player;
       const keys = A.stash.concat(['garage', 'hideout', 'chai', 'press', 'promenade']);
       const cand = keys.map((k) => spot(g, k));
-      const far = id <= 5 && id !== 3 ? 60 : 120;   // v10.6: easy missions - a nearer safehouse (mission 3 is short anyway)
+      const far = m.hard ? m.hard.T.safeFar : id <= 5 && id !== 3 ? 60 : 120;   // v11.5: the safehouse is far (by chapter)
       s = cand.find((c) => dist(c.x, c.z, P.x, P.z) > far) || cand.sort((a, b) => dist(b.x, b.z, P.x, P.z) - dist(a.x, a.z, P.x, P.z))[0];
       m.vars.stash = s;
       const r = K.person(g, m, s.x, s.z, Math.random() * PI * 2, rig, { gesture: 'wait' });
@@ -792,8 +796,9 @@ function stashStep(A, H, id) {
             }
             m.vars.ambWait = 25;
           } else {
-            const pts = ring(g, s.x, s.z, 7, 18, 4);
-            K.thugs(g, m, pts.map((p) => [p.x, p.z]), { group: 'amb' });
+            const pts = ring(g, s.x, s.z, 7, 18, A.ambN || 4);
+            K.thugs(g, m, pts.map((p) => [p.x, p.z]), m.hard && m.hard.ch >= 3 ? { group: 'amb', weapon: 'smg' } : { group: 'amb' });
+            if (A.twist === 'hard') g.hud.showBig('AMBUSH AT THE SAFEHOUSE!', '#ff4438', 1.4);
           }
           g.say([['VIKRAM', 'Trap! They were waiting for me!']]);
           m.music = 3;
@@ -852,20 +857,23 @@ function actStep(n, def) {
       m.act = n;
       if (n > 1) g.hud.showBig(`ACT ${n} · ${NAMES[n]}`, n === 3 ? '#ff7a4d' : '#ffc531', 2.2);   // act 1: the mission card is enough
       const P = g.player, car = g.driving.car;
-      g.checkpoint = { id: def.id, act: n, x: P.x, z: P.z, yaw: P.yaw, inCar: !!P.inCar, carType: car ? car.type : null, carColor: car ? car.color : null };
+      g.checkpoint = { id: def.id, act: n, x: P.x, z: P.z, yaw: P.yaw, inCar: !!P.inCar, carType: car ? car.type : null, carColor: car ? car.color : null,
+        kit: { slots: { ...P.slots }, ammo: JSON.parse(JSON.stringify(P.ammo)), bombs: P.bombs, sights: [...P.sights], sightOf: { ...P.sightOf }, health: P.health } };   // v11.5: your own kit (limited ammo)
       if (n > 1) g.hud.toast('CHECKPOINT SAVED');
       if (n === 2) {
         // The job: its own clock, timer and set-up (as the mission was before).
         if (m.vars.contact && !m.vars.contact.follower) { m.vars.contact.remove(); m.vars.contact = null; }
         m.elapsed = 0; m.timeLeft = null;
-        if (def.timer) m.timer(Math.round(def.timer * (m.easy ? 1.5 : 0.92)));   // v10.6: easy missions - 50% more time
+        if (def.timer) m.timer(Math.round(def.timer * (m.hard ? 1 : m.easy ? 1.5 : 0.92) + (m.easyRetry ? 30 : 0)));   // v10.6 easy: +50%; v11.5 EASY RETRY: +30 s
         if (def.setup) def.setup(g, m);
         g.say([['VIKRAM', pick(['Okay. Time for the job.', 'Chalo, let\'s do this.', 'Focus, Vikram. This is it.'])]]);
       }
       if (n === 3) {
-        m.timeLeft = null; m.holdStars = false; m.jobTime = m.elapsed;
+        if (m.hard) m.hard.left2 = m.timeLeft;
+        m.timeLeft = null; m.timerWhy = null; m.holdStars = false; m.jobTime = m.elapsed;
         g.say([['VIKRAM', pick(['Done! Now get out of here.', 'Job done. Now the hard part: getting away.', 'Shabash, Vikram. Now disappear.'])]]);
       }
+      if (m.hard) m.hard.startAct(n);   // v11.5: alarm guards, job clock, snipers, crowds, armed twists
     },
     update: () => true,
   };
@@ -885,11 +893,21 @@ function restoreStep(def, n) {
       const p = at && at[3] ? { x, z } : free(g, x, z);   // (at[3] = exact spot, e.g. up on a rooftop)
       g.placePlayer(p.x, p.z, yaw);
       if (at && at[3]) { g.player.y = at[3]; g.player.vy = 0; }
-      g.player.giveWeapon('smg', 150);
+      const kit = m.hard && cp && cp.kit;
+      if (kit) {   // v11.5: the guns and bullets you had when the act started (ammo is limited)
+        const P = g.player;
+        P.slots = { ...kit.slots }; P.ammo = JSON.parse(JSON.stringify(kit.ammo)); P.bombs = kit.bombs; P.sights = new Set(kit.sights); P.sightOf = { ...kit.sightOf }; P._weapon = 'fists';
+        if (!Object.values(P.ammo).some((a) => a.mag + a.reserve > 0)) P.giveWeapon('pistol', 24);   // never stuck without a single bullet
+        if (g.hud.setBombs) g.hud.setBombs(P.bombs);
+      } else g.player.giveWeapon('smg', 150);
       for (const pr of A.prep || []) if (pr.t === 'gear') giveGear(g, pr.give);
-      if (n === 3 && cp && cp.inCar && cp.carType && !['bus', 'boat'].includes(cp.carType) && !at) {
-        const c = g.spawnParkedCar(cp.carType, cp.carColor ?? 0x1d1e22, p.x + 3, p.z, cp.yaw || 0);
-        c.missionCar = true; m.track(c);
+      // v11.5: the act started in a car (RETRY ACT 2/3): the same kind of car is waiting, and you are in it
+      if (cp && cp.act === n && cp.inCar && cp.carType && !['bus', 'boat'].includes(cp.carType) && !(at && at[3])) {
+        try {
+          const q = free(g, p.x + 3, p.z), c = g.spawnParkedCar(cp.carType, cp.carColor ?? 0x1d1e22, q.x, q.z, cp.yaw || 0);
+          c.missionCar = true; m.track(c);
+          if (m.hard && g.driving && !g.player.inCar) g.driving.enter(c);
+        } catch (e) { /* that kind of car cannot be parked: on foot */ }
       }
     },
     update: () => true,
@@ -906,6 +924,8 @@ function buildSteps(def, A, core, m, H) {
   const S = A.siteXZ || SITES[def.id] || [6.6, 19.5];
   const site = { x: S[0], z: S[1] };
   const out = [];
+  const U = { free, freeOffRoad, ring, onRoad, H };
+  const HARD = !!(def.hardPlan && m.hardOn);   // v11.5
   const coreSteps = core(m);
   const coreLose = coreSteps.some((st) => st && (st.kind === 'lose' || st.how === 'lose'));
   if (from <= 1) {
@@ -917,7 +937,6 @@ function buildSteps(def, A, core, m, H) {
       out.push(meetStep({ at, who, rig, trouble: A.trouble || 0, lines: [['VIKRAM', `${who.includes('DADI') ? 'Namaste Dadi.' : who === 'RAVI' ? 'Ravi bhai!' : 'Namaste.'}`], ...lines.map((l) => [who, l]), ['VIKRAM', vik]] }));
     }
     if (A.plan) out.push(...A.plan(m));   // missions that start in the action (1-3) bring their own act 1
-    const U = { free, freeOffRoad, ring, onRoad, H };
     const preps = [...(A.prep || []).filter((p) => p.t !== 'ride'), ...(A.sp ? [{ t: 'set' }] : []), ...(A.prep || []).filter((p) => p.t === 'ride')];
     for (const p of preps) {
       if (p.t === 'set') { const sp = setPieceStep(def.id, site, U, A.sp); if (sp) out.push(sp); }
@@ -936,12 +955,21 @@ function buildSteps(def, A, core, m, H) {
       else if (p.t === 'steps' && p.steps) out.push(...p.steps(m));   // a mission's own preparation steps
     }
     if (!A.noSite) out.push(siteStep(site, A.site, A.amb || null, H, !!A.siteCar));
+    // v11.5 ACT 1 stealth: lookouts (+ cameras) around the job - unless the mission starts in the action or has its own
+    if (HARD && !A.plan && !(A.prep || []).some((p) => p.t === 'lookouts')) out.push(HD.stealthStage(def, A.noSite ? null : site));
   }
   if (from === 2) out.push(restoreStep(def, 2));
-  if (from <= 2) { out.push(actStep(2, def)); out.push(...coreSteps); }
+  if (from <= 2) {
+    out.push(actStep(2, def));
+    if (HARD) out.push(...HD.twistSteps('start2', def, A, H));
+    out.push(...coreSteps);
+    if (HARD) out.push(...HD.twistSteps('end2', def, A, H));
+    if (HARD && def.hardPlan.climax) out.push(HD.holdStage(def, A));   // v11.5: they come back for the loot
+  }
   if (from === 3) out.push(restoreStep(def, 3));
   out.push(actStep(3, def));
-  if (!coreLose && (A.heat || 0) > 0) out.push(heatStep(A.heat));
+  if (HARD) out.push(...HD.twistSteps('start3', def, A, H));
+  if (!coreLose && ((A.heat || 0) > 0 || HARD)) out.push(heatStep(HARD ? Math.max(A.heat || 0, def.hardPlan.getaway) : A.heat));
   if (!A.noStash) out.push(stashStep(A, H, def.id));
   return out;
 }

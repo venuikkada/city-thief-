@@ -91,7 +91,7 @@ export class Dispatch {
   losingTask() { const m = this.game.mission; return !!(m && !m.done && /lose the (police|cops)|lose them|shake off|police are coming|before the police come/i.test(m.objectiveText || '')); }
   // Seconds of the grace left: the police can hurt him but not kill or arrest him (0 = over). It starts
   // when the police arrive (full while they are still on the way).
-  get graceLeft() { return this.stars > 0 ? (this.respondT > 0 ? GRACE_TIME : Math.max(0, GRACE_TIME - (this.game.time - this.chaseStart))) : 0; }
+  get graceLeft() { const G = this.graceTime ?? GRACE_TIME; return this.stars > 0 ? (this.respondT > 0 ? G : Math.max(0, G - (this.game.time - this.chaseStart))) : 0; }   // v11.5: hard missions - shorter grace by chapter
   get radius() { return 45 + this.stars * 20; }          // search circle size
   get escapeTime() { return 2 + this.stars * 0.6; }      // unseen + outside the circle
   get loseTime() { return 14 + this.stars * 4; }         // unseen anywhere (hiding)
@@ -110,7 +110,8 @@ export class Dispatch {
     if (was === 0) {
       this.chaseStart = this.game.time;
       // v10.1: the first time the police come at once; after that they need 4 minutes.
-      this.respondT = now || this.responses === 0 ? 0 : RESPONSE_TIME;
+      const hm = this.game.mission && !this.game.mission.done && this.game.mission.hard;
+      this.respondT = now ? 0 : hm ? hm.policeIn() : this.responses === 0 ? 0 : RESPONSE_TIME;   // v11.5: by chapter (sooner after an alarm)
       if (!this.respondT) { this.responses++; for (const c of this.game.policeCars) c.beginPursuit(); this.sendNear(12); }
     }
     if (!(this.respondT > 0)) {
@@ -372,9 +373,9 @@ export class Dispatch {
     }
     // Roadblocks (3+ stars) when the player is driving fast.
     this.roadblockT -= dt;
-    if (this.stars >= 3 && this.roadblockT <= 0 && this.roadblocks.length < 1 && g.player.inCar && g.driving.speed > 9) {
+    if (this.stars >= (this.rbStars || 3) && this.roadblockT <= 0 && this.roadblocks.length < 1 && g.player.inCar && g.driving.speed > 9) {
       this.roadblockT = 8;
-      const rb = Roadblock.ahead(g, this.stars >= 4);
+      const rb = Roadblock.ahead(g, this.stars >= 4 || !!this.spikes);   // v11.5: spike strips from chapter 6
       if (rb) { this.roadblocks.push(rb); this.onMessage(this.stars >= 4 ? 'ROADBLOCK AHEAD - WATCH FOR SPIKES!' : 'ROADBLOCK AHEAD!'); }
     }
     // Helicopter (4+ stars).
@@ -495,7 +496,7 @@ export class PoliceCar extends Car {
     this.blueMat = this.vehicle.blue;
   }
 
-  get pursuitSpeed() { return 22 + this.game.dispatch.stars * 2; }
+  get pursuitSpeed() { return 22 + this.game.dispatch.stars * 2 + (this.game.dispatch.ramBonus || 0); }   // v11.5: they ram you (chapter 6+)
 
   beginPursuit() {
     if (this.playerControlled || this.parked || this.wrecked) return;
@@ -704,7 +705,7 @@ export class Officer {
   rewardPlayer() {
     const g = this.game, P = g.player;
     if (P.dead) return;
-    const heal = this.gang ? HEAL_PER_COP / 2 : HEAL_PER_COP;
+    const heal = g.mission && g.mission.hard && !g.mission.done ? 0 : this.gang ? HEAL_PER_COP / 2 : HEAL_PER_COP;   // v11.5: no free health in hard missions
     const before = P.health;
     P.health = Math.min(P.maxHealth || 100, P.health + heal);
     if (P.health > before + 0.5) g.hud.popup(`+${Math.round(P.health - before)} HEALTH`, 'bonus');
@@ -751,7 +752,9 @@ export class Officer {
       }
       // Gangs drop cash (sometimes a JACKPOT); police drop ammo or health.
       if (this.gang) g.pickups.spawn('cash', this.x, this.z, { value: Math.random() < 0.06 ? 1000 : 60 + Math.floor(Math.random() * 5) * 30 });
-      if (!this.gang || Math.random() < 0.35) g.pickups.spawn(Math.random() < 0.7 ? 'ammo' : 'health', this.x + 0.6, this.z + 0.4);
+      const hardM = g.mission && g.mission.hard && !g.mission.done;
+      if (hardM) { if (Math.random() < (this.gang ? 0.3 : 0.5)) g.pickups.spawn('ammo', this.x + 0.6, this.z + 0.4); }   // v11.5: ammo only - no free health
+      else if (!this.gang || Math.random() < 0.35) g.pickups.spawn(Math.random() < 0.7 ? 'ammo' : 'health', this.x + 0.6, this.z + 0.4);
       if (g.loot) g.loot.enemyDrop(this);   // his gun falls (PUBG style): walk up and PICK UP
       g.alarm(this.x, this.z, 25);
     } else if (byPlayer) {
@@ -760,6 +763,19 @@ export class Officer {
       this.fireT = Math.min(this.fireT, 0.5);   // shoot back quickly
       this.strafe = -this.strafe;
     }
+  }
+
+  // v11.5: a spot close by where a wall or a car blocks the player's line of fire.
+  findCover(T) {
+    const g = this.game;
+    let best = null, bd = 1e9;
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2, r = 2.2 + (k % 3) * 1.6, x = this.x + Math.cos(a) * r, z = this.z + Math.sin(a) * r;
+      if (!g.nav.free(g.nav.idx(x, z)) || !g.world.segmentBlocked(x, z, T.x, T.z)) continue;
+      const d = Math.hypot(x - this.x, z - this.z);
+      if (d < bd) { bd = d; best = { x, z }; }
+    }
+    return best;
   }
 
   // Direction to walk to reach (gx, gz): straight if nothing is in the way, else along an A* path.
@@ -807,21 +823,33 @@ export class Officer {
     this.sightT -= dt;
     if (this.sightT <= 0) {
       this.sightT = 0.2;
-      this.seesPlayer = !P.dead && canSee(g.world, this.x, this.z, Math.sin(this.yaw), Math.cos(this.yaw), T, 48, 230);
+      this.seesPlayer = !P.dead && canSee(g.world, this.x, this.z, Math.sin(this.yaw), Math.cos(this.yaw), T, this.sightRange || 48, 230);
       if (this.seesPlayer && !this.gang) D.report(T.x, T.z);
       if (this.seesPlayer && dP < 32) this.engaged = true;
     }
     if (!this.engaged) { this.idle(dt, camD); return; }
 
-    if (this.returning || calm || (!D.active && !this.forceHostile)) {
+    if (this.retreatTo) {   // v11.5: a boss running away - chase him
+      gx = this.retreatTo.x; gz = this.retreatTo.z; speed = dist(this.x, this.z, gx, gz) > 1 ? 5.4 : 0;
+    } else if (this.tactics && this.coverT > 0 && this.cover && hostile) {   // v11.5: in cover for a moment (no shots)
+      this.coverT -= dt; gx = this.cover.x; gz = this.cover.z; speed = dist(this.x, this.z, gx, gz) > 0.6 ? 3.8 : 0;
+      if (this.coverT <= 0) { this.cover = null; this.coverCd = 5 + Math.random() * 4; }
+    } else if (this.returning || calm || (!D.active && !this.forceHostile)) {
       if (this.car && !this.car.inactive) {
         gx = this.car.x; gz = this.car.z; speed = 2.6;
         if (dist(this.x, this.z, gx, gz) < 3) { this.car.officerBack(this); this.remove(); return; }
       } else if (camD > 60) { this.remove(); return; }
       if (D.active && !D.lullOn) this.returning = false;   // the breather: they go back to their cars
-    } else if (hostile && this.seesPlayer && dP < (this.weapon === 'pistol' ? 34 : 42)) {
+    } else if (hostile && this.seesPlayer && dP < (this.engageRange || (this.weapon === 'pistol' ? 34 : 42))) {
       // Engage: aim at the player, side-step, shoot. Walk closer if far.
       shooting = true;
+      // v11.5 (chapter 4+): hurt, or now and then, he ducks behind cover for a moment
+      if (this.tactics) {
+        this.coverCd = (this.coverCd ?? 3 + Math.random() * 4) - dt;
+        const hurt = this.health < (this.lastHp ?? this.health) - this.maxHealth * 0.2;
+        if ((hurt || this.coverCd <= 0) && !this.cover) { const c = this.findCover(T); if (c) { this.cover = c; this.coverT = 1.4 + Math.random() * 1.2; } else this.coverCd = 3; }
+        if (hurt || this.coverCd <= 0) this.lastHp = this.health;
+      }
       this.strafeT -= dt;
       if (this.strafeT <= 0) { this.strafeT = 1.2 + Math.random() * 2; this.strafe = -this.strafe; }
       const ax = (T.x - this.x) / (dP || 1), az = (T.z - this.z) / (dP || 1);
@@ -836,12 +864,15 @@ export class Officer {
         if (this.weapon === 'smg') {
           this.shoot(T, dP);
           this.burst++;
-          if (this.burst >= 3) { this.burst = 0; this.fireT = 1.1 + Math.random() * 0.7; } else this.fireT = 0.11;
-        } else { this.shoot(T, dP); this.fireT = (this.weapon === 'rifle' ? 0.7 : this.weapon === 'shotgun' ? 1.4 : 0.95) + Math.random() * 0.7; }
+          if (this.burst >= 3) { this.burst = 0; this.fireT = (1.1 + Math.random() * 0.7) * (this.fireMul || 1); } else this.fireT = 0.11;
+        } else { this.shoot(T, dP); this.fireT = ((this.weapon === 'rifle' ? 0.7 : this.weapon === 'shotgun' ? 1.4 : 0.95) + Math.random() * 0.7) * (this.fireMul || 1); }
       }
     } else {
       // Chase the last place they saw you, or search nearby.
-      if (this.gang) { gx = T.x; gz = T.z; this.search = null; }
+      if (this.gang && this.tactics && dP > 12) {   // v11.5 (chapter 4+): come at him from the side - flank
+        const ax = (T.x - this.x) / (dP || 1), az = (T.z - this.z) / (dP || 1), side = this.flankSide || (this.flankSide = Math.random() < 0.5 ? 1 : -1);
+        gx = T.x - az * side * 9; gz = T.z + ax * side * 9; this.search = null;
+      } else if (this.gang) { gx = T.x; gz = T.z; this.search = null; }
       else if (this.raid && this.seesPlayer) { gx = T.x; gz = T.z; this.search = null; }
       else if (D.sinceSeen < 4 || this.forceHostile) { gx = D.lastX; gz = D.lastZ; this.search = null; }
       else if (this.raid) { const q = this.raid.searchTarget(this, dt); if (q) { gx = q.x; gz = q.z; } }

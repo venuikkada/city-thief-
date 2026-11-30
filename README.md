@@ -161,6 +161,27 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   Android app: the volume buttons now change the game volume (media), a "MEDIA volume is 0" banner with a
   TURN SOUND UP button, voice lines said before the phone's voice engine is ready are kept and spoken, and a
   message if the phone has no voice engine at all.
+- **v11.5: HARD missions (5-12 minutes each, tense but fair):** every story mission is now a job in 3 acts,
+  and each act can really be failed. ACT 1 THE PLAN: sneak in and take out the lookouts quietly (chapter 5+:
+  CCTV cameras too); spotted = ALARM (more guards at the job, the police come sooner; chapter 5+: at once); the
+  guards change shift when the clock runs out. ACT 2 THE JOB: the main action under a clock, then HOLD OUT (defend
+  the spot for 70-100 s while the villain's men come in waves) or GUARD your contact while he opens the lock (he
+  dies if they reach him). ACT 3 THE GETAWAY: the police by chapter (roadblocks from chapter 3, ramming + spike
+  strips from chapter 6, the helicopter at 4 stars, a 5-star chase in chapter 8), a far safehouse and an ambush.
+  A mid-mission TWIST in every mission (two in chapters 7-8, never the same twice in a row): the contact betrays
+  you, a henchman squad, the car breaks down, a friend is kidnapped, the thief runs off with the loot, rain /
+  night / power cut, fake loot, the route is blocked. Ramp by chapter: 6-10 enemies (chapter 1) up to 25-30
+  (chapter 8), armoured guards, cover and flanking (chapter 4+), grenades (chapter 3+), backup calls after 20 s,
+  crowds (chapter 7+), rooftop snipers (chapter 8), harder hits and faster reactions. Chapter 3 jobs are in heavy
+  rain. Bosses (10, 20, 36, 46, 56, 66, 76): 3 health phases, new attacks and minions each phase, and the boss
+  runs away once - chase him. No free help in story missions: no auto-aim, no health packs, health comes back
+  only to 60%, limited ammo (new AMMO BOX in the shop, Rs 400: full ammo at the next mission start). Fair: a
+  checkpoint at every act (a fail restarts the act, and the car you had is waiting), EASY RETRY after 3 fails on
+  the same act (25% fewer enemies, +30 s, max 1 star), a TIP on every fail screen, a 5-second warning (beeps + red
+  text) before any clock runs out, warnings when a friend is badly hurt or a runner is getting away. Stars:
+  1 = finished, 2 = under the par time with no act restart, 3 = 2 stars + the mission's challenge (shown on the
+  mission card before you start). Rewards x1.5, and +25% the first time a mission gets 3 stars. For testing, the
+  browser console prints "[CITY THIEF] mission N PASSED/FAILED time m:ss act n fails k".
 - **v10.8: Vikram shouts what to do when the police corner him:** surrounded (3+ cops within 15 m, or a cop
   grabbed him): a big SURROUNDED! and, loud and at once in the player's language, "Surrounded! Run into any
   building, throw a bomb and fire!" (not again for 35 s). The police helicopter watching him (its spotlight on

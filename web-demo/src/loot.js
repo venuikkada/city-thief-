@@ -71,7 +71,7 @@ export class Loot {
         const a = Math.random() * 6.283, r = r0 + Math.random() * 3, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
         if (!nav.spawnOk(nav.idx(px, pz)) || g.world.insideBlock(px, pz) || g.world.segmentBlocked(x, z, px, pz)) continue;
         const p = g.pickups.spawn(type, px, pz, { yaw: Math.random() * 6.283, dropped: true });
-        this.drops.push(p);
+        if (p) this.drops.push(p);   // (v11.5: a health pack is not made during a hard mission)
         return p;
       }
       return null;

@@ -260,6 +260,7 @@ export class Driving {
     }
     if (dead || car.sinking) { throttle = 0; brake = 0; }
     if (g.raceHold) { throttle = 0; brake = 0; }   // waiting for the race to start (held still below - v11)
+    if (car.broken) { throttle = 0; if (!car.brokenTold) { car.brokenTold = true; g.hud.toast('The engine is dead - get out (ENTER) and run, or steal another car'); } }   // v11.5 breakdown twist
     const hand = input.handbrake;
     const drain = g.rewards && g.rewards.has('nitro') ? 0.14 : 0.28;
     this.boosting = !dead && !this.air && input.boost && this.nitro > 0.02 && throttle > 0;
