@@ -31,7 +31,7 @@ export class Controls {
     // name, held-type?, drag-to-look?
     const buttons = [
       ['btn-fire', 'fire', true, true], ['btn-fire-l', 'fire', true, true], ['btn-aim', 'aim', false, true],
-      ['btn-reload', 'reload'], ['btn-jump', 'jump'], ['btn-crouch', 'crouch'], ['btn-slot1', 'slot1'], ['btn-slot2', 'slot2'], ['btn-slot3', 'slot3'], ['btn-sight', 'sight'],
+      ['btn-reload', 'reload'], ['btn-jump', 'jump'], ['btn-climb', 'climb'], ['btn-crouch', 'crouch'], ['btn-slot1', 'slot1'], ['btn-slot2', 'slot2'], ['btn-slot3', 'slot3'], ['btn-sight', 'sight'],
       ['btn-enter', 'enter'], ['btn-pickup', 'pickup'], ['btn-callcops', 'callCops'],
       ['btn-gas', 'gas', true], ['btn-brake', 'brake', true], ['btn-handbrake', 'handbrake', true],
       ['btn-horn', 'horn', true], ['btn-cam', 'cam'], ['btn-exit', 'enter'],
@@ -48,7 +48,7 @@ export class Controls {
       if (!this.enabled) return;
       const k = e.key.toLowerCase();
       if (!this.keys.has(k)) {
-        const map = { ' ': 'jump', c: 'crouch', r: 'reload', q: 'switch', e: 'enter', f: 'enter', g: 'pickup', p: 'callCops', v: 'cam', z: 'aim', m: 'map', t: 'takedown', x: 'holster', b: 'dance', n: 'bomb', y: 'talk', u: 'rob', i: 'buy', o: 'push', h: 'hire', k: 'photo', j: 'steps', enter: 'mstart' };
+        const map = { ' ': 'jump', l: 'climb', c: 'crouch', r: 'reload', q: 'switch', e: 'enter', f: 'enter', g: 'pickup', p: 'callCops', v: 'cam', z: 'aim', m: 'map', t: 'takedown', x: 'holster', b: 'dance', n: 'bomb', y: 'talk', u: 'rob', i: 'buy', o: 'push', h: 'hire', k: 'photo', j: 'steps', enter: 'mstart' };
         if (map[k]) this.pending[map[k]] = true;
         // 1 / 2 / 3 = gun slots (unless a "choose quiet or loud" question is on screen). X = put the gun away.
         if ((k === '1' || k === '2' || k === '3') && document.getElementById('choice').classList.contains('hidden')) this.pending['slot' + k] = true;
@@ -204,7 +204,7 @@ export class Controls {
       move: { x: mx, y: my }, sprint,
       look: { x: this.lookX, y: this.lookY },
       fire: h('fire') || this.mouseFire, firePressed: !!p.fire,
-      aimPressed: !!p.aim, crouchPressed: !!p.crouch, jumpPressed: !!p.jump,
+      aimPressed: !!p.aim, crouchPressed: !!p.crouch, jumpPressed: !!p.jump, climbPressed: !!p.climb,
       reloadPressed: !!p.reload, switchPressed: !!p.switch, enterPressed: !!p.enter,
       pickupPressed: !!p.pickup, callCopsPressed: !!p.callCops, camPressed: !!p.cam,
       gas: h('gas') || k.has('w') || k.has('arrowup'), brake: h('brake') || k.has('s') || k.has('arrowdown'),

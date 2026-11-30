@@ -387,6 +387,8 @@ export class Player {
     }
 
     if (this.grounded) this.lastGrounded = t;
+    // v11.3: the separate CLIMB button - climbs the nearest wall (he runs to it), or LEAPS from a roof edge
+    if (on && input.climbPressed && !this.dive && !(this.rollT > 0) && !this.leapTo) { if (this.climbButton()) { this.sync(dt, false); return; } }
     if (on && input.jumpPressed && !this.dive && !(this.rollT > 0) && !this.leapTo) {
       // v11 PUBG-style: JUMP at a low building = climb it; at a roof edge = leap to the next roof; else a jump.
       const jt = this.grounded && !this.carrying ? this.jumpTarget() : null;
@@ -494,19 +496,22 @@ export class Player {
     if (on && (w.auto ? input.fire : input.firePressed)) this.fire();
 
     this.regen(dt);
-    // v11: what JUMP does here shows on the button (JUMP / CLIMB / LEAP); roofs next to his roof become standable.
+    // v11.3: the CLIMB button turns yellow (CLIMB / LEAP) when there is something to climb; roofs next to his roof become standable.
     this.hintT -= dt;
     if (this.hintT <= 0) {
       this.hintT = 0.25;
-      const jt = on && this.grounded && !this.carrying && !this.climbWall && !this.leapTo ? this.jumpTarget() : null;
-      this.jumpHint = jt ? jt.kind : null;
-      if (this.jumpHint !== this.shownHint) {
-        this.showJumpHint(this.jumpHint);
-        // the first times: say where the button is
-        if (this.jumpHint && (g.climbTips || 0) < 2 && g.time - (g.climbTipAt ?? -99) > 25) {
-          g.climbTips = (g.climbTips || 0) + 1; g.climbTipAt = g.time;
-          const pc = g.controls && !g.controls.isTouch;   // (a PC: the SPACE key)
-          g.hud.toast(this.jumpHint === 'leap' ? (pc ? 'Next roof! Press SPACE to LEAP across' : 'Next roof! Tap the yellow LEAP button (bottom right) to jump across') : (pc ? 'Wall! Press SPACE to CLIMB it' : 'Wall! Tap the yellow CLIMB button (bottom right) to climb it'), 4);
+      if (this.grounded || !on || this.inCar) {
+        const ct = on && !this.carrying && !this.climbWall && !this.leapTo ? this.climbTarget() : null;
+        const kind = ct ? ct.kind : null;
+        if (kind !== this.shownHint) {
+          this.showClimbState(kind);
+          // the first times: say where the CLIMB button is
+          if (kind && (g.climbTips || 0) < 2 && g.time - (g.climbTipAt ?? -99) > 25) {
+            g.climbTips = (g.climbTips || 0) + 1; g.climbTipAt = g.time;
+            const pc = g.controls && !g.controls.isTouch;
+            g.hud.toast(kind === 'leap' ? (pc ? 'Next roof! Press L (or SPACE) to LEAP across' : 'Next roof! Tap the yellow LEAP button (next to CROUCH) to jump across')
+              : (pc ? 'You can climb here! Press L (or SPACE)' : 'You can climb here! Tap the yellow CLIMB button (next to CROUCH)'), 4);
+          }
         }
       }
     }
@@ -521,15 +526,63 @@ export class Player {
   }
 
   // ---------- v11.2 PUBG-style building moves: climb ANY wall, leap roof to roof ----------
-  // The JUMP button says what it will do: JUMP, CLIMB or LEAP (yellow, pulsing, with a TAP TO ... label).
-  showJumpHint(kind) {
+  // v11.3: the CLIMB button shows what it will do: grey (nothing to climb here), yellow CLIMB or LEAP.
+  showClimbState(kind) {
     this.shownHint = kind; this.jumpHint = kind;
     try {
-      const bj = document.getElementById('btn-jump'), sp = bj && bj.querySelector('span'), tip = bj && bj.querySelector('.jtip');
-      if (sp) sp.textContent = kind === 'climb' ? 'CLIMB' : kind === 'leap' ? 'LEAP' : 'JUMP';
-      if (tip) tip.textContent = kind === 'leap' ? 'TAP TO LEAP' : 'TAP TO CLIMB';
-      if (bj) bj.classList.toggle('hint', !!kind);
+      const b = document.getElementById('btn-climb'), sp = b && b.querySelector('span');
+      if (sp) sp.textContent = kind === 'leap' ? 'LEAP' : 'CLIMB';
+      if (b) b.classList.toggle('ready', !!kind);
     } catch (e) { /* no HUD */ }
+  }
+  // The CLIMB button was pressed: climb / leap if there is something, else say how. true = he started moving.
+  climbButton() {
+    const g = this.game;
+    if (this.climbWall || this.inCar) return false;
+    if (this.carrying) { this.climbMsg('You cannot climb while carrying that - put it down first'); return false; }
+    const jt = this.grounded ? this.climbTarget() : (this.wallAhead() || this.wallNear(1.2));
+    if (!jt) {
+      if (g.interiors && g.interiors.current) this.climbMsg('Not inside a shop - go out to climb its walls');
+      else this.climbMsg('Nothing to climb here - walk next to a wall or building (the CLIMB button turns yellow), then tap it');
+      return false;
+    }
+    if (jt.kind === 'leap') this.startLeap(jt); else this.startWallClimb(jt);
+    return true;
+  }
+  climbMsg(t) { const g = this.game; if (g.time - (this.climbMsgT ?? -99) > 3) { this.climbMsgT = g.time; g.hud.toast(t, 3); } }
+  // What the CLIMB button would do here: a wall in front, a roof to leap to, or the nearest wall around (2.5 m).
+  climbTarget() {
+    const g = this.game, PL = g.platforms;
+    if (this.inCar || !PL || (g.interiors && g.interiors.current)) return null;
+    const A = this.plat;
+    if (A && A.move) return null;
+    return this.wallAhead(true) || (A && this.y > 1.5 ? this.leapAhead(A) : null) || this.wallNear(2.5);
+  }
+  // The nearest wall he can climb within maxD on any side (he turns, runs to it and climbs): a building, a
+  // shop wall, a shed, a stall, a crate, the sea wall or a mission's solid block, at least 0.6 m above his feet.
+  wallNear(maxD = 2.5) {
+    const g = this.game, PL = g.platforms, x = this.x, z = this.z, y = this.y;
+    let best = null;
+    const consider = (R, top, ref) => {
+      if (top - y < 0.6) return;
+      const cx = clamp(x, R.x0, R.x1), cz = clamp(z, R.z0, R.z1), d = Math.hypot(cx - x, cz - z);
+      if (d > maxD || d < 1e-3 || (best && d >= best.d)) return;
+      best = { d, cx, cz, R, top, ...ref };
+    };
+    const boxes = [];
+    g.world.near('b', x - maxD, z - maxD, x + maxD, z + maxD, (b) => { boxes.push(b); return false; });
+    for (const b of boxes) {
+      if (b.off || b.carOnly || b.x1 - b.x0 >= 120 || b.z1 - b.z0 >= 120) continue;
+      if (b.i !== undefined && b.h < 3) continue;   // a shop counter or shelf
+      consider(b, this.roofTop(b), { w: b });
+    }
+    for (const q of PL.list) if (q.solid && !q.move) consider(q, q.top, { p: q });
+    if (!best) return null;
+    const a = Math.atan2(best.cx - x, best.cz - z);
+    if (best.p) return { kind: 'climb', p: best.p, R: best.p, top: best.p.top, yaw: a, score: best.d };
+    const b = this.buildingAt(best.cx + Math.sin(a) * 0.05, best.cz + Math.cos(a) * 0.05);   // an opened shop: its whole roof
+    const R = b && Math.abs(b.h - best.w.h) < 0.3 ? b : best.w;
+    return { kind: 'climb', b: R, R, top: this.roofTop(R), yaw: a, score: best.d };
   }
   // Where his feet go on top of a box: the roof slab, a deco building's crown, a tower's roof, a crate's top.
   roofTop(b) { return b.roofY ?? FOOT_TOP + b.h + 0.05; }
@@ -577,7 +630,7 @@ export class Player {
   }
   // A wall to climb in front of him - straight ahead or up to ~50 degrees to a side (he turns to it): any
   // building, shop, tower, shed, stall, crate or the sea wall, or a mission's solid block, any height.
-  wallAhead() {
+  wallAhead(button = false) {
     const PL = this.game.platforms;
     let best = null;
     for (const da of [0, 0.45, -0.45, 0.9, -0.9]) {
@@ -588,7 +641,7 @@ export class Player {
         const wx = this.x + fx * s, wz = this.z + fz * s, w = this.buildingAt(wx, wz, true);
         const q = w ? null : PL.list.find((o) => o.solid && !o.move && wx >= o.x0 && wx <= o.x1 && wz >= o.z0 && wz <= o.z1);
         if (!w && !q) {
-          if (da === 0 && this.buildingAt(wx, wz)) return null;   // straight ahead is an open shop door: he is walking in, not climbing
+          if (da === 0 && !button && this.buildingAt(wx, wz)) return null;   // straight ahead is an open shop door: JUMP walks in, it does not climb
           continue;
         }
         if (q) {
@@ -636,11 +689,11 @@ export class Player {
     const p = jt.p || this.roofOf(jt.b), top = p.top, h = top - this.y;
     const tin = rayIn(this.x, this.z, fx, fz, R), hug = Math.max(0, tin - 0.34);   // his chest against the wall
     const mx = Math.min(0.6, (R.x1 - R.x0) / 2), mz = Math.min(0.6, (R.z1 - R.z0) / 2);
-    this.climbWall = { t: 0, T: clamp(0.45 + h * 0.085, 0.5, 4.2), x0: this.x, z0: this.z, hx: this.x + fx * hug, hz: this.z + fz * hug, y0: this.y, top, p, yaw: a,
+    this.climbWall = { t: 0, ta: hug > 0.3 ? hug / 4.5 : 0, T: clamp(0.45 + h * 0.085, 0.5, 4.2), x0: this.x, z0: this.z, hx: this.x + fx * hug, hz: this.z + fz * hug, y0: this.y, top, p, yaw: a,
       x1: clamp(this.x + fx * (tin + 1.0), R.x0 + mx, R.x1 - mx), z1: clamp(this.z + fz * (tin + 1.0), R.z0 + mz, R.z1 - mz) };
-    this.yaw = a; this.aiming = false; this.crouching = false; this.vx = this.vz = this.vy = 0; this.speed = 0; this.lastJumpPress = -99; this.showJumpHint(null);
+    this.yaw = a; this.aiming = false; this.crouching = false; this.vx = this.vz = this.vy = 0; this.speed = 0; this.lastJumpPress = -99; this.showClimbState(null);
     try { g.audio.thump(0.25, 140, 0.08); } catch (e) { /* no sound */ }
-    if (h > 3 && !g.climbTipDone) { g.climbTipDone = true; g.hud.toast('Climb any wall: walk up to it and tap CLIMB (SPACE on a PC). On a roof, run to the edge and tap LEAP - or just sprint off the edge!', 5); }
+    if (h > 3 && !g.climbTipDone) { g.climbTipDone = true; g.hud.toast('Climb any wall: walk near it and tap the CLIMB button next to CROUCH (L on a PC). On a roof edge it says LEAP - or just sprint off the edge!', 5); }
   }
   updateWallClimb(dt) {
     const C = this.climbWall, g = this.game;
@@ -649,7 +702,16 @@ export class Player {
       return;
     }
     C.t += dt;
-    const k = Math.min(1, C.t / C.T), toWall = Math.min(1, k / 0.12), u = clamp((k - 0.08) / 0.77, 0, 1), up = u * u * (3 - 2 * u), over = Math.max(0, (k - 0.85) / 0.15);
+    if (C.ta && C.t < C.ta) {   // a few quick steps to the wall first
+      const r = C.t / C.ta;
+      this.x = C.x0 + (C.hx - C.x0) * r; this.z = C.z0 + (C.hz - C.z0) * r; this.y = C.y0;
+      this.vx = Math.sin(C.yaw) * 4.5; this.vz = Math.cos(C.yaw) * 4.5; this.yaw = C.yaw; this.vy = 0; this.speed = 0;
+      this.grounded = true; this.crouching = false; this.mesh.rotation.x = 0;
+      C.lx = this.x; C.lz = this.z; C.ly = this.y;
+      this.sync(dt, false);
+      return;
+    }
+    const k = Math.min(1, (C.t - (C.ta || 0)) / C.T), toWall = C.ta ? 1 : Math.min(1, k / 0.12), u = clamp((k - 0.08) / 0.77, 0, 1), up = u * u * (3 - 2 * u), over = Math.max(0, (k - 0.85) / 0.15);
     const hx = C.x0 + (C.hx - C.x0) * toWall, hz = C.z0 + (C.hz - C.z0) * toWall;
     this.x = hx + (C.x1 - hx) * over; this.z = hz + (C.z1 - hz) * over;
     this.y = C.y0 + (C.top - C.y0) * up;
@@ -674,7 +736,7 @@ export class Player {
     if (vy < 4) { vy = 4; T = (vy + Math.sqrt(vy * vy - 44 * dy)) / 22; }   // always a real hop, even down to a much lower roof
     this.leapTo = { t: 0, T, vx: dx / T, vz: dz / T };
     this.vy = vy; this.grounded = false; this.lastGrounded = -99; this.lastJumpPress = -99;
-    this.yaw = Math.atan2(dx, dz); this.aiming = false; this.crouching = false; this.showJumpHint(null);
+    this.yaw = Math.atan2(dx, dz); this.aiming = false; this.crouching = false; this.showClimbState(null);
     try { if (g.music.whoosh) g.music.whoosh(); g.audio.thump(0.2, 160, 0.06); } catch (e) { /* no sound */ }
     if (jt.gap > 2.5) g.slowmo(0.4, 0.55);
   }
@@ -1013,6 +1075,11 @@ export class ThirdPersonCamera {
     if (!P.inCar && !P.aiming && !firing && this.lookIdle > 1.1 && P.speed > 2.2) {
       const d = angleDiff(this.yaw, P.yaw);
       if (Math.abs(d) < 2.0) this.yaw += d * Math.min(1, dt * 1.1);
+    }
+    // v11.3: climbing a wall - the camera swings in behind him (he may have turned round to the wall) and levels out
+    if (P.climbWall && !P.inCar) {
+      this.yaw += angleDiff(this.yaw, P.yaw) * Math.min(1, dt * 4.5);
+      this.pitch = lerp(this.pitch, 4 * DEG, Math.min(1, dt * 2.5));
     }
 
     let px, py, pz, wantDist, wantShoulder, fovBase;

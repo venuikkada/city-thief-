@@ -147,6 +147,12 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   straight ahead or a little to a side, gaps up to 10 m, always with a real hop (leaps down to a much lower
   roof used to stop dead); sprinting off a roof edge toward a roof up to 6 m away leaps by itself (walk off
   slowly to drop down).
+- **v11.3: a separate CLIMB button:** next to CROUCH, always there on foot (L on a PC). Grey when there is
+  nothing to climb, yellow and pulsing when there is; on a roof edge it says LEAP. Tap it within about 2.5 m of
+  any wall, building, shed, stall or crate (any side, even behind you): he turns, runs to it and climbs; with
+  nothing near it says how to use it. The camera swings in behind him while he climbs. JUMP is a plain jump
+  again on the button (facing a wall it still climbs). Help lines in all 10 languages name the new button; the
+  first times a message points to it. On narrow phones the gun slots are a little smaller to make room.
 - **v10.8: Vikram shouts what to do when the police corner him:** surrounded (3+ cops within 15 m, or a cop
   grabbed him): a big SURROUNDED! and, loud and at once in the player's language, "Surrounded! Run into any
   building, throw a bomb and fire!" (not again for 35 s). The police helicopter watching him (its spotlight on
