@@ -363,7 +363,9 @@ export class Driving {
     this.scoring(dt, vF, vL);
     car.syncMesh();
     // Body: pitch with the jump, roll in turns and slides.
-    car.mesh.rotation.x = this.air ? -Math.atan2(this.vy, Math.max(4, Math.abs(vF))) * 0.6 : car.mesh.rotation.x * 0.8;
+    const slope = this.air || car.type === 'boat' ? 0 : this.slopePitch(car);
+    car.mesh.rotation.x = this.air ? -Math.atan2(this.vy, Math.max(4, Math.abs(vF))) * 0.6 : car.mesh.rotation.x + (slope - car.mesh.rotation.x) * Math.min(1, dt * 9);
+    if (slope && !this.air) { const k = 9.8 * Math.sin(-slope) * 0.55 * dt; this.vx -= nfx * k; this.vz -= nfz * k; }   // v12: hills pull a little
     car.mesh.rotation.z = -vL * 0.012 + yawRate * Math.abs(vF) * 0.0025;
 
     // Nitro flames, sparks from burst tyres.
@@ -383,12 +385,21 @@ export class Driving {
     if (input.horn) g.audio.horn(1, true);   // your own horn (not limited like the traffic's)
   }
 
+  // v12: how much the road tilts under the car (nose up = negative, like the jump pitch). Flat in Navapur.
+  slopePitch(car) {
+    const W = this.game.world;
+    if (Math.abs(car.x) < 249 && car.z > -272 && car.z < 249) return 0;
+    const L = Math.max(1.2, (car.halfL || 2) * 0.8), fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
+    const hF = W.groundAt(car.x + fx * L, car.z + fz * L, car.y), hB = W.groundAt(car.x - fx * L, car.z - fz * L, car.y);
+    return clamp(-Math.atan2(hF - hB, 2 * L), -0.45, 0.45);
+  }
+
   // Kerbs, ramps, jumps, landing; water at the beach. Boats float on the flood.
   vertical(dt, vF) {
     const g = this.game, W = g.world, car = this.car;
     const flood = g.atmo && g.atmo.floodLevel != null ? g.atmo.floodLevel : null;
     if (car.type === 'boat') {
-      const water = flood ?? -0.55, ground = W.groundAt(car.x, car.z);
+      const water = flood ?? W.waterAt(car.x, car.z), ground = W.groundAt(car.x, car.z, car.y);   // v12: the sea or the lake
       if (water > ground + 0.3) car.y = water - 0.2 + Math.sin(g.time * 2.3) * 0.05;
       else { car.y = ground; this.vx *= 0.9; this.vz *= 0.9; }   // run aground
       if (Math.abs(vF) > 3) { this.sprayT = (this.sprayT || 0) - dt; if (this.sprayT <= 0) { this.sprayT = 0.06; g.fx.wake(car.x - Math.sin(car.yaw) * car.halfL, water, car.z - Math.cos(car.yaw) * car.halfL); } }
@@ -398,7 +409,7 @@ export class Driving {
       const k = Math.exp(-2.5 * dt); this.vx *= k; this.vz *= k;
     }
     const rampH = W.rampAt(car.x, car.z);
-    const ground = Math.max(W.groundAt(car.x, car.z), rampH);
+    const ground = Math.max(W.groundAt(car.x, car.z, car.y), rampH);
     if (this.air) {
       this.vy -= GRAVITY * dt; car.y += this.vy * dt; this.airT += dt;
       if (car.y <= ground) {
@@ -420,13 +431,19 @@ export class Driving {
       if (Math.abs(vF) > 14) { g.slowmo(0.9, 0.4); g.music.whoosh(); }
     } else { car.y = ground; this.vy = 0; }
     // Into the sea: the car sinks, you wade out.
-    if (!this.air && ground < -0.5 && !car.sinking) {
-      car.sinking = true; car.takeDamage(999);
+    const water = W.waterAt(car.x, car.z);
+    if (!this.air && ground < water + 0.05 && !car.sinking) {
+      car.sinking = true; car.takeDamage(999); car.sinkTo = water - 1.05;
       g.hud.showBig('SPLASH!', '#6fd3ff', 2);
-      g.fx.splash(car.x, -0.5, car.z);
-      setTimeout(() => { if (this.car === car) { this.exit(true); g.player.z = Math.max(g.player.z, -246); g.player.y = W.groundAt(g.player.x, g.player.z); } }, 700);
+      g.fx.splash(car.x, water + 0.05, car.z);
+      setTimeout(() => {
+        if (this.car !== car) return;
+        this.exit(true);
+        const P = g.player, S = W.nearestShore(car.x, car.z);   // v12: wade out to the nearest dry land
+        P.x = S.x; P.z = S.z; P.y = S.y; P.vy = 0;
+      }, 700);
     }
-    if (car.sinking) car.y = Math.max(-1.6, car.y - dt * 0.6);
+    if (car.sinking) car.y = Math.max(car.sinkTo ?? -1.6, car.y - dt * 0.6);
   }
 
   // Bonus cash for style: drifts and near misses.

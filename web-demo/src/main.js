@@ -37,6 +37,8 @@ import { LayoutEditor, applyLayout } from './layout.js';
 import { LANGS, setLang, getLang, t as tr, applyLanguage, howGuide, howLine } from './i18n.js';
 import { FreeWorld } from './freeworld.js';
 import { Streamer } from './stream.js';
+import { Regions } from './regions.js';
+import { Railway } from './railway.js';
 
 // Cinematic colour grade, done inside the normal tone mapping (no extra screen pass, cheap on phones):
 // filmic curve + a little more colour and contrast + teal shadows and warm highlights.
@@ -149,10 +151,13 @@ class Game {
     this.scene.add(this.skyDome);
 
     this.world = new World(this.scene, quality);
+    this.regions = new Regions(this);   // v12: Sagarpet, Rajgarh, the highways, railway, island and landmarks
     buildWarehouse(this);
-    this.network = buildNetwork(this.world, this.scene);
+    this.network = buildNetwork(this.world, this.scene, this.regions);   // v12: + the towns and highways
     this.world.finishStatic();
     this.world.buildSea(seaTex);
+    this.regions.afterStatic();          // v12: the land, the lake and the trees (streamed round the camera)
+    this.railway = new Railway(this, this.regions);   // v12: the train (Sagarpet - Navapur North - Rajgarh)
     this.atmo = new Atmosphere(this, this.skyDome);
     this.nav = new NavGrid(this.world, -282, -300, 282, 282);
     this.pedLoops = buildLoops();
@@ -194,6 +199,7 @@ class Game {
     this.streetLife = this.streetLife.slice(0, n.life);
     this.refreshLists();
     this.stream = new Streamer(this);   // v12: chunks, level of detail, people budget, FPS
+    this.stream.regions = this.regions;
     this.stream.showFps(!!settings.fps);
     window.__perf = () => this.stream.report();
 
@@ -1049,8 +1055,9 @@ class Game {
     const cp = this.camera.position;
     for (const c of this.cars) carLod(c, cp.x, cp.z);
     const fx = P.inCar && this.driving.car ? this.driving.car.x : P.x, fz = P.inCar && this.driving.car ? this.driving.car.z : P.z;
-    this.sun.position.set(fx + SUN_DIR.x * 100, SUN_DIR.y * 100, fz + SUN_DIR.z * 100);
-    this.sun.target.position.set(fx, 0, fz);
+    const fy = this.world.groundAt(fx, fz);   // v12: Rajgarh is up on the hills - the sun's shadows follow
+    this.sun.position.set(fx + SUN_DIR.x * 100, fy + SUN_DIR.y * 100, fz + SUN_DIR.z * 100);
+    this.sun.target.position.set(fx, fy, fz);
     this.skyDome.position.copy(this.camera.position);
     if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
   }
@@ -1059,6 +1066,8 @@ class Game {
   simulate(dt) {
     this.network.updateSignals(this.time);
     this.world.update(dt, this.time);
+    if (this.regions) this.regions.update(dt);
+    if (this.railway) this.railway.update(dt);
     for (const c of this.cars) c.update(dt);
     for (const p of this.peds) p.update(dt);
     for (const a of [...this.ambient]) if (!a.sleep) a.update(dt);   // (v12: far street life waits)

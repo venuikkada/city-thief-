@@ -2,6 +2,8 @@
 // towers, parks, a bazaar, art-deco seafront hotels - plus a palm promenade, beach and the sea.
 // Also the collision helpers (fast grid) used by people, cars, police and the camera.
 import * as THREE from 'three';
+import { Terrain } from './terrain.js';
+import { NAVAPUR, BOUNDS } from './geo.js';
 import { seededRandom } from './util.js';
 import { BOX, part, mergeParts, wallsGeometry, floorGeometry, signGeometry, vertexColorMaterial, vertexColorGlow, WALL_SIDES } from './mesh.js';
 import {
@@ -67,14 +69,18 @@ export class World {
     this.doors = [];      // every building's front door (you can walk in: see interiors.js)
     this.ceilings = [];   // ceilings of opened buildings (only bullets and the camera hit them)
     this.freeSolids = []; // reusable slots for the walls of opened buildings
+    this.yOff = 0;        // v12: towns on the hills are built higher up (Rajgarh: 46 m)
+    this.towns = [];      // v12: town footprints (regions.js) - their streets are flat
+    this.terrain = new Terrain();   // v12: the land around the city (hills, coast, creek, island)
 
     this.buildGround();
     this.buildRoads();
     for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) this.buildBlock(i, j, BLOCKS[j][i]);
     this.buildOuterRing();
     this.buildSeafront();
-    this.buildSkyline();
+    this.buildBoats();
     this.buildRamps();
+    this.buildEdges();
   }
 
   // ---------- Stunt ramps (jump over the park fountains, and off the promenade onto the beach) ----------
@@ -129,10 +135,16 @@ export class World {
   add(matKey, geo, x, z) {
     const at = atlasSlot(matKey);
     if (at) {
-      const uv = geo.attributes.uv.array, off = at[1] * 1000 + 500;
+      // v12: the land is big (Rajgarh is 1.5 km north) - shift v by whole tiles first (the picture repeats, so it
+      // looks the same) so it never runs into the next tile of the atlas.
+      const uv = geo.attributes.uv.array;
+      let mn = Infinity;
+      for (let i = 1; i < uv.length; i += 2) if (uv[i] < mn) mn = uv[i];
+      const off = at[1] * 1000 + 500 - (mn > -400 && mn < 400 ? 0 : Math.floor(mn));
       for (let i = 1; i < uv.length; i += 2) uv[i] += off;
       matKey = at[0];
     }
+    if (this.yOff) geo.translate(0, this.yOff, 0);
     const key = matKey + '|' + Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
     if (!this.chunks.has(key)) this.chunks.set(key, []);
     this.chunks.get(key).push(geo);
@@ -153,7 +165,9 @@ export class World {
     }
   }
   addSolid(x0, z0, x1, z1, h, opts = {}) {
-    const b = { x0, z0, x1, z1, h, nosight: !!opts.nosight, stamp: 0 };
+    const b = { x0, z0, x1, z1, h, y0: opts.y0 ?? this.yOff, nosight: !!opts.nosight, stamp: 0 };
+    if (opts.carOnly) b.carOnly = true;
+    if (opts.walkOnly) b.walkOnly = true;
     this.buildings.push(b);
     this.register('b', this.buildings.length - 1, x0 - 1, z0 - 1, x1 + 1, z1 + 1);
     if (!opts.nomap) this.mapRects.push({ x0, z0, x1, z1, kind: opts.kind || 'building' });
@@ -202,9 +216,10 @@ export class World {
 
   // ---------- Ground, sea, beach ----------
   buildGround() {
-    const tex = groundTexture(); tex.repeat.set(90, 90);
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
-    g.rotation.x = -Math.PI / 2; g.position.set(0, -0.02, 500);
+    const tex = groundTexture(); tex.repeat.set(32, 31);
+    const w = NAVAPUR.x1 - NAVAPUR.x0, d = NAVAPUR.z1 - WALL_Z;   // v12: only under Navapur (the land around it is terrain.js)
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
+    g.rotation.x = -Math.PI / 2; g.position.set(0, -0.02, (NAVAPUR.z1 + WALL_Z) / 2);
     g.receiveShadow = this.shadows;
     this.scene.add(g);
   }
@@ -319,7 +334,7 @@ export class World {
   slab(x0, z0, x1, z1, mat = 'paving') {
     this.add(mat, floorGeometry(x0, z0, x1, z1, FOOT_TOP, 2), (x0 + x1) / 2, (z0 + z1) / 2);
     this.add('kerb', wallsGeometry(x0, z0, x1, z1, 0, FOOT_TOP, 1, FOOT_TOP), (x0 + x1) / 2, (z0 + z1) / 2);
-    const s = { x0, z0, x1, z1, stamp: 0 };
+    const s = { x0, z0, x1, z1, y0: this.yOff, stamp: 0 };
     this.slabs.push(s);
     this.register('s', this.slabs.length - 1, x0, z0, x1, z1);
     this.mapRects.push({ x0, z0, x1, z1, kind: 'block' });
@@ -328,6 +343,10 @@ export class World {
   // ---------- Blocks by district ----------
   buildBlock(i, j, type) {
     const { x0, x1, z0, z1 } = blockRect(i, j);
+    this.buildBlockAt(x0, z0, x1, z1, type);
+  }
+  // v12: any block (Navapur's, or the towns' - regions.js sets yOff for Rajgarh up on the plateau).
+  buildBlockAt(x0, z0, x1, z1, type) {
     this.slab(x0, z0, x1, z1);
     const bx0 = x0 + FOOT_W, bx1 = x1 - FOOT_W, bz0 = z0 + FOOT_W, bz1 = z1 - FOOT_W;
     const palms = type === 'beach' || type === 'tower';
@@ -343,6 +362,7 @@ export class World {
     this.row(bx1 - BLD_DEPTH, bx1, bz0 + BLD_DEPTH + GAP, bz1 - BLD_DEPTH - GAP, 'z', 1, [1, 0], { ...style, deco: false });
     const cx0 = bx0 + BLD_DEPTH, cz0 = bz0 + BLD_DEPTH, cx1 = bx1 - BLD_DEPTH, cz1 = bz1 - BLD_DEPTH;
     if (type === 'market') this.bazaar(cx0, cz0, cx1, cz1);
+    else if (type === 'temple' && this.templeYard) this.templeYard(cx0, cz0, cx1, cz1);
     else if (type === 'beach') this.pool(cx0, cz0, cx1, cz1);
     else if (type !== 'ware') this.courtyard(cx0, cz0, cx1, cz1);
     else this.add('paving', floorGeometry(cx0, cz0, cx1, cz1, FOOT_TOP + 0.005, 2), (cx0 + cx1) / 2, (cz0 + cz1) / 2);
@@ -410,8 +430,8 @@ export class World {
       this.addBox(bx - nx * 0.2, top + 0.6 + bh / 2, bz - nz * 0.2, nx ? 0.2 : bw, bh + 1.2, nz ? 0.2 : bw, 0x3a3a3a);
     }
     const solid = this.addSolid(x0, z0, x1, z1, top - FOOT_TOP);
-    solid.roofY = style.deco ? top + 1.2 : top + 0.06;   // v11.2: where his feet go on the roof (deco buildings: on the white crown)
-    this.doors.push({ ...door, id: this.doors.length, kind: 'shop', sign: signIdx, x0, z0, x1, z1, top, solid, ceil: 3.5 });
+    solid.roofY = (style.deco ? top + 1.2 : top + 0.06) + this.yOff;   // v11.2: where his feet go on the roof (deco buildings: on the white crown)
+    if (!this.yOff) this.doors.push({ ...door, id: this.doors.length, kind: 'shop', sign: signIdx, x0, z0, x1, z1, top, solid, ceil: 3.5 });
   }
 
   // v9.7 beauty pass: real depth on the street fronts - concrete sunshades (chajjas) over the windows,
@@ -498,8 +518,8 @@ export class World {
       if (r() < 0.6) this.addBox(cx + 3, FOOT_TOP + h + 6, cz + 3, 0.25, 9, 0.25, 0xcccccc);
       this.add('glow', part(BOX, new THREE.Color(4, 0.4, 0.3), cx + 3, FOOT_TOP + h + 10.6, cz + 3, 0.5, 0.5, 0.5), cx, cz);
       const solid = this.addSolid(tx0, tz0, tx1, tz1, h);
-      solid.roofY = FOOT_TOP + h + 0.8;   // v11.2: the tower's roof slab
-      this.doors.push({ ...door, id: this.doors.length, kind: 'tower', sign: -1, x0: tx0, z0: tz0, x1: tx1, z1: tz1, top: FOOT_TOP + h, solid, ceil: 4.6 });
+      solid.roofY = FOOT_TOP + h + 0.8 + this.yOff;   // v11.2: the tower's roof slab
+      if (!this.yOff) this.doors.push({ ...door, id: this.doors.length, kind: 'tower', sign: -1, x0: tx0, z0: tz0, x1: tx1, z1: tz1, top: FOOT_TOP + h, solid, ceil: 4.6 });
     }
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     this.fountain(cx, cz, 4);
@@ -601,7 +621,7 @@ export class World {
       for (let s = 10; s < len - 8; s += 20) {
         const px = ax + ux * s, pz = az + uz * s;
         this.lamp(px, pz, -inx, -inz);
-        const topPt = [px, FOOT_TOP + 6.6, pz];
+        const topPt = [px, FOOT_TOP + 6.6 + this.yOff, pz];
         if (prevTop && !palms) this.wire(prevTop, topPt);
         prevTop = topPt;
         if (s + 10 < len - 8) {
@@ -638,7 +658,7 @@ export class World {
   }
 
   tree(x, z, scale) {
-    const y = this.groundAt(x, z), r = this.random;
+    const y = this.groundAt(x, z) - this.yOff, r = this.random;
     this.add('static', part(TRUNK, 0x5a4330, x, y + 1.6 * scale, z, scale, scale, scale), x, z);
     const greens = [0x3f6b2a, 0x4d7a30, 0x5a8a35, 0x35602a];
     for (let k = 0; k < 4; k++) {
@@ -651,7 +671,7 @@ export class World {
 
   // Coconut palm: curved trunk + drooping fronds.
   palm(x, z, h) {
-    const r = this.random, y = this.groundAt(x, z);
+    const r = this.random, y = this.groundAt(x, z) - this.yOff;
     const lean = 0.08 + r() * 0.12, la = r() * Math.PI * 2, lx = Math.sin(la), lz = Math.cos(la);
     const segs = 7;
     let px = x, pz = z, py = y;
@@ -692,13 +712,16 @@ export class World {
   // North, east and west edges: footpath + a ring of buildings facing the city.
   buildOuterRing() {
     const rMax = LINES[LINES.length - 1] + HALF_ROAD, rMin = LINES[0] - HALF_ROAD;
-    const e = rMax + FOOT_W;
-    this.slab(-e, rMax, e, e);
-    this.slab(-e, rMin, rMin, rMax);
+    const e = rMax + FOOT_W, gap = HALF_ROAD, bg = 7;   // v12: gaps for the two highways out of the city
+    this.slab(-e, rMax, -gap, e); this.slab(gap, rMax, e, e);
+    this.slab(-e, rMin, rMin, -gap); this.slab(-e, gap, rMin, rMax);
     this.slab(rMax, rMin, e, rMax);
-    this.row(-e - BLD_DEPTH, e + BLD_DEPTH, e, e + BLD_DEPTH, 'x', 14, [0, -1], {});
-    this.row(-e - BLD_DEPTH, -e, rMin, e, 'z', 12, [1, 0], {});
+    this.row(-e - BLD_DEPTH, -bg, e, e + BLD_DEPTH, 'x', 7, [0, -1], {});
+    this.row(bg, e + BLD_DEPTH, e, e + BLD_DEPTH, 'x', 7, [0, -1], {});
+    this.row(-e - BLD_DEPTH, -e, rMin, -bg, 'z', 6, [1, 0], {});
+    this.row(-e - BLD_DEPTH, -e, bg, e, 'z', 6, [1, 0], {});
     this.row(e, e + BLD_DEPTH, rMin, e, 'z', 12, [-1, 0], {});
+    for (const [x, z] of [[0, rMax + 0.5], [rMin - 0.5, 0]]) this.mapRects.push({ x0: x - (z ? HALF_ROAD : 10), z0: z - (z ? 10 : HALF_ROAD), x1: x + (z ? HALF_ROAD : 10), z1: z + (z ? 10 : HALF_ROAD), kind: 'road' });
   }
 
   // Marine-drive style seafront: palm promenade, sea wall with steps, beach, the sea.
@@ -751,27 +774,15 @@ export class World {
     this.addBox(60, 1.6, WALL_Z - 9, 2.6, 0.2, 2.6, 0xf5f5f5);
     for (const [dx, dz] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) this.addBox(60 + dx, 0.6, WALL_Z - 9 + dz, 0.15, 2.4, 0.15, 0xcc3333);
     this.addBox(60, 2.6, WALL_Z - 9, 2.2, 1.6, 2.2, 0xd62828);
-    // The sea is a wall for walking (no swimming in this demo).
-    this.addSolid(x0 - 50, -2000, x1 + 50, SAND_END + 14, 1, { nosight: true, nomap: true });
+    // v12: deep water is a wall for people (world.keepDry); boats sail anywhere out to the island.
     this.mapRects.push({ x0: -900, z0: -900, x1: 900, z1: SAND_END + 10, kind: 'water' });
   }
 
-  // Far away: city skyline (N/E/W) and islands + boats out at sea (S).
-  buildSkyline() {
+  // v12: the old painted skyline and hills are gone (the real land, Sagarpet and Rajgarh are there now).
+  // Boats bobbing out at sea. (The same random numbers are used as before, so the city stays the same.)
+  buildBoats() {
     const r = this.random;
-    for (let i = 0; i < 90; i++) {
-      const ang = (i / 90) * Math.PI * 1.25 - Math.PI * 0.125;   // only the land side
-      const dist = 330 + r() * 160;
-      const x = Math.cos(ang) * dist, z = Math.sin(ang) * dist + 40;
-      const w = 16 + r() * 24, d = w * (0.6 + r() * 0.6);
-      const h = 14 + Math.floor(r() * 22) * FLOOR_H;
-      const style = Math.floor(r() * FACADE_COUNT);
-      if (r() < 0.3) this.add('glass' + Math.floor(r() * GLASS_TINTS.length), wallsGeometry(x - w / 2, z - d / 2, x + w / 2, z + d / 2, 0, h * 1.6, 3, 3.6), x, z);
-      else this.add('facade' + style, wallsGeometry(x - w / 2, z - d / 2, x + w / 2, z + d / 2, 0, h, 3, FLOOR_H), x, z);
-    }
-    for (const [x, z, s, h] of [[-420, -720, 140, 45], [-120, -820, 90, 30], [330, -760, 160, 60], [620, -640, 110, 35]]) {
-      this.add('static', part(HILL, 0x5d6b55, x, h / 2 - 2, z, s, h, s * 0.6), x, z);
-    }
+    for (let i = 0; i < 90; i++) { r(); r(); r(); r(); r(); if (r() < 0.3) r(); }
     // Boats bobbing out at sea.
     for (const [x, z, c] of [[-60, -330, 0xf2f2f2], [90, -380, 0xd62828], [-180, -420, 0x1d70b8], [210, -310, 0xf2c21b]]) {
       const g = new THREE.Group();
@@ -806,9 +817,11 @@ export class World {
     normalTex.repeat.set(60, 60);
     this.seaTex = normalTex;
     const m = new THREE.MeshStandardMaterial({ color: 0x1b5d70, roughness: 0.06, metalness: 0.45, normalMap: normalTex, normalScale: new THREE.Vector2(0.55, 0.55) });
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(2600, 1600), m);
+    normalTex.repeat.set(220, 220);
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(7000, 7000), m);   // v12: the sea round the whole map (under the land)
     sea.rotation.x = -Math.PI / 2;
-    sea.position.set(0, SEA_LEVEL, SAND_END - 790);
+    sea.position.set(-370, SEA_LEVEL, 200);
+    this.seaMesh = sea;
     this.scene.add(sea);
     this.poolMat.normalMap = normalTex.clone(); this.poolMat.normalMap.repeat.set(2, 2); this.poolMat.needsUpdate = true;
   }
@@ -841,6 +854,8 @@ export class World {
       palm: new THREE.MeshStandardMaterial({ map: palmTexture(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true }),
       pool: new THREE.MeshStandardMaterial({ color: 0x2fb6d6, roughness: 0.05, metalness: 0.2 }),
       flags: new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 }),
+      landmark: vertexColorMaterial,
+      ...(this.extraMats || {}),
     };
     this.poolMat = mats.pool;
     this.mats = mats;
@@ -859,7 +874,7 @@ export class World {
       this.scene.add(mesh);
       // v12: the streamer hides far chunks (small parts sooner than big walls).
       mesh.geometry.computeBoundingBox();
-      (this.chunkMeshes = this.chunkMeshes || []).push({ mesh, mat, box: mesh.geometry.boundingBox, detail: !/walls|glassA|shop|lobby|ground/.test(mat) });
+      (this.chunkMeshes = this.chunkMeshes || []).push({ mesh, mat, box: mesh.geometry.boundingBox, detail: !/walls|glassA|shop|lobby|ground|landmark|road|rail|water/.test(mat) });
     }
     this.chunks.clear();
     const wg = new THREE.BufferGeometry();
@@ -868,18 +883,72 @@ export class World {
   }
 
   // ---------- Collision helpers ----------
-  groundAt(x, z) {
+  groundAt(x, z, y) {
+    if (x < NAVAPUR.x0 || x > NAVAPUR.x1 || z < NAVAPUR.z0 || z > NAVAPUR.z1) {
+      // v12: outside Navapur - bridge decks, town footpaths, else the land itself.
+      const T = this.terrain, dk = T.deck(x, z, y);
+      if (dk !== null) return dk;
+      let h = T.height(x, z);
+      for (const t of this.towns) if (x >= t.x0 && x <= t.x1 && z >= t.z0 && z <= t.z1) { h = t.y; break; }
+      this.near('s', x, z, x, z, (s) => {
+        if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1 && s.y0 + FOOT_TOP > h - 0.6) { h = s.y0 + FOOT_TOP; return true; }
+        return false;
+      });
+      return h;
+    }
     if (z < WALL_Z - 0.6) {
       // Beach: from -0.15 at the wall down to -1.3 at the far end.
       const t = Math.min(1, Math.max(0, (WALL_Z - z) / (WALL_Z - SAND_END)));
-      return -0.15 - t * 1.15;
+      let b = -0.15 - t * 1.15;
+      this.near('s', x, z, x, z, (s) => {   // v12: the beach jetty
+        if (s.y0 > 0 && x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) { b = s.y0 + FOOT_TOP; return true; }
+        return false;
+      });
+      return b;
     }
     let h = 0;
     this.near('s', x, z, x, z, (s) => {
-      if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) { h = FOOT_TOP; return true; }
+      if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) { h = (s.y0 || 0) + FOOT_TOP; return true; }
       return false;
     });
     return h;
+  }
+
+  // v12: the water level here (sea, or the lake up on the plateau).
+  waterAt(x, z) { return this.terrain.water(x, z); }
+  isDeepWater(x, z, y) { return this.groundAt(x, z, y) < this.waterAt(x, z) - 0.32; }
+  // People cannot walk into deep water: they are pushed back up the slope to the shore.
+  keepDry(obj, y) {
+    const gh = this.groundAt(obj.x, obj.z, y), w = this.waterAt(obj.x, obj.z);
+    if (gh > w - 0.32) return false;
+    const e = 1.5;
+    const hx = this.groundAt(obj.x + e, obj.z, y) - this.groundAt(obj.x - e, obj.z, y), hz = this.groundAt(obj.x, obj.z + e, y) - this.groundAt(obj.x, obj.z - e, y);
+    const l = Math.hypot(hx, hz);
+    if (l < 1e-4) return true;
+    const push = Math.min(0.6, (w - 0.32 - gh) * 1.5 + 0.05);
+    obj.x += (hx / l) * push; obj.z += (hz / l) * push;
+    return true;
+  }
+  // The nearest dry land (a swimmer is pulled out there).
+  nearestShore(x, z) {
+    for (let r = 6; r < 900; r += 6) {
+      const n = Math.max(8, Math.round(r / 3));
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
+        if (px < BOUNDS.x0 + 5 || px > BOUNDS.x1 - 5 || pz < BOUNDS.z0 + 5 || pz > BOUNDS.z1 - 5) continue;
+        const gh = this.groundAt(px, pz);
+        if (gh > this.waterAt(px, pz) + 0.25 && !this.near('b', px - 1, pz - 1, px + 1, pz + 1, (b) => !b.off && px > b.x0 - 0.6 && px < b.x1 + 0.6 && pz > b.z0 - 0.6 && pz < b.z1 + 0.6)) return { x: px, z: pz, y: gh };
+      }
+    }
+    return { x: 0, z: -230, y: 0.15 };
+  }
+
+  // The edge of the world: tall invisible walls (hills and open sea beyond).
+  buildEdges() {
+    const B = BOUNDS, t = 60;
+    for (const [x0, z0, x1, z1] of [[B.x0 - t, B.z0 - t, B.x1 + t, B.z0], [B.x0 - t, B.z1, B.x1 + t, B.z1 + t], [B.x0 - t, B.z0, B.x0, B.z1], [B.x1, B.z0, B.x1 + t, B.z1]]) {
+      this.addSolid(x0, z0, x1, z1, 400, { nosight: true, nomap: true, y0: -30 });
+    }
   }
 
   // vehicle: a car (only cars bump into the step at a shop door).
@@ -887,7 +956,10 @@ export class World {
     this.near('b', obj.x - r, obj.z - r, obj.x + r, obj.z + r, (b) => {
       if (b.off) return false;   // an opened building: its inside walls collide instead
       if (b.carOnly && !vehicle) return false;
-      if (y > 0.3 && FOOT_TOP + b.h < y) return false;   // flying over it
+      if (b.walkOnly && vehicle) return false;
+      const by = b.y0 || 0;
+      if (y > by + 0.3 && by + FOOT_TOP + b.h < y) return false;   // flying over it
+      if (by && y < by - 1.8) return false;                          // underneath it (a boat under a bridge)
       const cx = Math.max(b.x0, Math.min(obj.x, b.x1));
       const cz = Math.max(b.z0, Math.min(obj.z, b.z1));
       const dx = obj.x - cx, dz = obj.z - cz;
@@ -904,7 +976,9 @@ export class World {
       }
       return false;
     });
-    if (y > 1.4) return;
+    if (!vehicle && obj !== this.noDry) this.keepDry(obj, y);   // v12: no walking into the sea / the lake
+    const base = obj.x < NAVAPUR.x0 || obj.x > NAVAPUR.x1 || obj.z < NAVAPUR.z0 || obj.z > NAVAPUR.z1 ? this.groundAt(obj.x, obj.z, y) : 0;
+    if (y > base + 1.4) return;   // above lamp posts and trees
     this.near('c', obj.x - r, obj.z - r, obj.x + r, obj.z + r, (c) => {
       const dx = obj.x - c.x, dz = obj.z - c.z, min = r + c.r;
       const d2 = dx * dx + dz * dz;
@@ -965,11 +1039,13 @@ export class World {
 
   rayCast(ox, oy, oz, dx, dy, dz, maxDist) {
     let best = maxDist, nrm = null;
-    if (dy < -1e-6) { const t = (0.05 - oy) / dy; if (t > 0 && t < best) { best = t; nrm = UP_N; } }
+    const gy = (ox < NAVAPUR.x0 || ox > NAVAPUR.x1 || oz < NAVAPUR.z0 || oz > NAVAPUR.z1) ? this.groundAt(ox, oz, oy) + 0.05 : 0.05;
+    if (dy < -1e-6) { const t = (gy - oy) / dy; if (t > 0 && t < best) { best = t; nrm = UP_N; } }
     const ex = ox + dx * maxDist, ez = oz + dz * maxDist;
     this.near('b', Math.min(ox, ex), Math.min(oz, ez), Math.max(ox, ex), Math.max(oz, ez), (b) => {
       if (b.off || b.carOnly || (b.nosight && b.h > 2)) return false;
-      const t = rayBox(ox, oy, oz, dx, dy, dz, b.x0, FOOT_TOP, b.z0, b.x1, FOOT_TOP + b.h + 1, b.z1);
+      const by = b.y0 || 0;
+      const t = rayBox(ox, oy, oz, dx, dy, dz, b.x0, by + FOOT_TOP, b.z0, b.x1, by + FOOT_TOP + b.h + 1, b.z1);
       if (t >= 0 && t < best) { best = t; nrm = rayBoxAxis === 0 ? (dx > 0 ? NX_N : PX_N) : rayBoxAxis === 1 ? (dy > 0 ? NY_N : UP_N) : (dz > 0 ? NZ_N : PZ_N); }
       return false;
     });

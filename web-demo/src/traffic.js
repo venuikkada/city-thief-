@@ -8,6 +8,7 @@ import { makeVehicle, makeBeams, VEHICLE_SIZE, TRAFFIC_TYPES, CAR_COLORS } from 
 const LIGHT_Y = { auto: 0.95, truck: 1.0, bus: 0.95, van: 0.75, ambulance: 0.75, suv: 0.78, police: 0.78, sports: 0.55 };
 const CRUISE = { auto: 8.5, truck: 8, bus: 8, van: 10, ambulance: 12, sports: 12.5, taxi: 10.5 };
 import { randomPersonRig } from './characters.js';
+import { TOWNS, inNavapur } from './geo.js';
 import { holdAndPush } from './ambient.js';
 
 const LIGHT_COLORS = [0x22ff44, 0xffcc11, 0xff2222];
@@ -46,6 +47,7 @@ export class Network {
 
   mustStop(i, t) {
     const n = this.nodes[i];
+    if (n && n.gate) return n.gate.want > 0 || n.gate.closed > 0.05;   // v12: the railway gate is down / closing
     if (!n || n.signal < 0) return false;
     return this.signals[n.signal].light(n.axis, t) !== 0;
   }
@@ -151,19 +153,20 @@ export class MinHeap {
   }
 }
 
-export function buildNetwork(world, scene) {
-  const net = new Network();
-  const n = LINES.length;
-  const incoming = [], outgoing = [];
-  for (let i = 0; i < n * n; i++) { incoming.push([]); outgoing.push([]); }
-  const idx = (i, j) => i * n + j;
+// The lanes and crossings of one street grid (Navapur, or a v12 town): xs = the road lines across x, zs = across z,
+// y = the street height (Rajgarh is up on its plateau). Navapur's grid is built exactly as before.
+function gridNet(net, world, xs, zs, y, lamps, seed) {
+  const nx = xs.length, nz = zs.length;
+  const incoming = [], outgoing = [], signalAt = new Int32Array(nx * nz).fill(-1);
+  for (let i = 0; i < nx * nz; i++) { incoming.push([]); outgoing.push([]); }
+  const idx = (i, j) => i * nz + j;
   const D = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
   // 1) One lane per direction on every road piece.
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (const [di, dj] of D) {
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) for (const [di, dj] of D) {
     const ni = i + di, nj = j + dj;
-    if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
-    const ax = LINES[i], az = LINES[j], bx = LINES[ni], bz = LINES[nj];
+    if (ni < 0 || nj < 0 || ni >= nx || nj >= nz) continue;
+    const ax = xs[i], az = zs[j], bx = xs[ni], bz = zs[nj];
     const len = Math.hypot(bx - ax, bz - az);
     const dx = (bx - ax) / len, dz = (bz - az) / len;
     const lx = dz, lz = -dx;   // driver's LEFT (we drive on the left)
@@ -179,42 +182,163 @@ export function buildNetwork(world, scene) {
   }
 
   // 2) Turns in each crossing + traffic lights where 3 or more roads meet.
-  const lamps = [];
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+  const ownY = world.yOff;
+  world.yOff = y;   // (poles and stop lines up on the plateau in Rajgarh)
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
     const ins = incoming[idx(i, j)], outs = outgoing[idx(i, j)];
     let signal = null, sIndex = -1;
     if (ins.length >= 3) {
-      signal = new Signal((i * 3 + j) * 3.7);
+      signal = new Signal(seed + (i * 3 + j) * 3.7);
       net.signals.push(signal);
       sIndex = net.signals.length - 1;
+      signalAt[idx(i, j)] = sIndex;
     }
     for (const a of ins) {
-      for (const b of outs) {
-        const dot = a.dx * b.dx + a.dz * b.dz;
-        if (dot < -0.9) continue;                         // no U-turns
-        if (dot > 0.9) { net.link(a.node, b.node); continue; }   // straight on
-        const E = net.nodes[a.node], S = net.nodes[b.node];
-        const along = (S.x - E.x) * a.dx + (S.z - E.z) * a.dz;
-        const cx = E.x + a.dx * along, cz = E.z + a.dz * along;
-        const mid = net.add(0.25 * E.x + 0.5 * cx + 0.25 * S.x, 0.25 * E.z + 0.5 * cz + 0.25 * S.z, false);
-        net.link(a.node, mid); net.link(mid, b.node);
-      }
-      if (signal) {
-        const axis = Math.abs(a.dx) > 0.5 ? 1 : 0;
-        const node = net.nodes[a.node];
-        node.signal = sIndex; node.axis = axis;
-        // Pole on the left footpath + light, and a white stop line.
-        const lx = a.dz, lz = -a.dx;
-        const px = node.x + lx * (HALF_ROAD - LANE_OFF + 0.7) - a.dx * 0.5;
-        const pz = node.z + lz * (HALF_ROAD - LANE_OFF + 0.7) - a.dz * 0.5;
-        world.addBox(px, FOOT_TOP + 1.9, pz, 0.14, 3.8, 0.14, 0x2b2d31);
-        world.addBox(px, FOOT_TOP + 4.0, pz, 0.5, 1.2, 0.5, 0x1b1c1f);   // signal housing
-        signal.lamps[axis].push(lamps.length);
-        lamps.push([px, FOOT_TOP + 4.0, pz]);
-        world.addBox(node.x + a.dx * 0.3, ROAD_TOP + 0.004, node.z + a.dz * 0.3,
-          Math.abs(a.dx) > 0.5 ? 0.4 : ROAD_W * 0.45, 0.01, Math.abs(a.dx) > 0.5 ? ROAD_W * 0.45 : 0.4, 0xf2f2f2);
+      for (const b of outs) turnLink(net, a, b);
+      if (signal) signalPole(net, world, a, sIndex, lamps, y);
+    }
+  }
+  world.yOff = ownY;
+  return { xs, zs, y, incoming, outgoing, idx, signalAt };
+}
+
+// Link an arriving lane end (a) to a leaving lane start (b) at a crossing: straight on, or a curve (no U-turns).
+function turnLink(net, a, b) {
+  const dot = a.dx * b.dx + a.dz * b.dz;
+  if (dot < -0.9) return;                                  // no U-turns
+  if (dot > 0.9) { net.link(a.node, b.node); return; }     // straight on
+  const E = net.nodes[a.node], S = net.nodes[b.node];
+  const along = (S.x - E.x) * a.dx + (S.z - E.z) * a.dz;
+  const cx = E.x + a.dx * along, cz = E.z + a.dz * along;
+  const mid = net.add(0.25 * E.x + 0.5 * cx + 0.25 * S.x, 0.25 * E.z + 0.5 * cz + 0.25 * S.z, false);
+  net.link(a.node, mid); net.link(mid, b.node);
+}
+
+// A traffic light for the lane arriving at node a.node: pole on the left footpath, the lamp, a white stop line.
+function signalPole(net, world, a, sIndex, lamps, y = 0) {
+  const signal = net.signals[sIndex], axis = Math.abs(a.dx) > 0.5 ? 1 : 0;
+  const node = net.nodes[a.node];
+  node.signal = sIndex; node.axis = axis;
+  const lx = a.dz, lz = -a.dx;
+  const px = node.x + lx * (HALF_ROAD - LANE_OFF + 0.7) - a.dx * 0.5;
+  const pz = node.z + lz * (HALF_ROAD - LANE_OFF + 0.7) - a.dz * 0.5;
+  world.addBox(px, FOOT_TOP + 1.9, pz, 0.14, 3.8, 0.14, 0x2b2d31);
+  world.addBox(px, FOOT_TOP + 4.0, pz, 0.5, 1.2, 0.5, 0x1b1c1f);   // signal housing
+  signal.lamps[axis].push(lamps.length);
+  lamps.push([px, FOOT_TOP + 4.0 + y, pz]);
+  world.addBox(node.x + a.dx * 0.3, ROAD_TOP + 0.004, node.z + a.dz * 0.3,
+    Math.abs(a.dx) > 0.5 ? 0.4 : ROAD_W * 0.45, 0.01, Math.abs(a.dx) > 0.5 ? ROAD_W * 0.45 : 0.4, 0xf2f2f2);
+}
+
+// v12: lanes on the highways and village roads (one each way, on the LEFT), joined to the street grids of
+// Navapur and the towns, to each other at T-junctions, a U-turn at dead ends; cars wait at closed railway gates.
+function highwayNet(net, world, R, grids, lamps) {
+  const T = R.T, lanes = new Map(), later = [];
+  const atGrid = (x, z) => {
+    for (const G of grids) for (let i = 0; i < G.xs.length; i++) for (let j = 0; j < G.zs.length; j++) {
+      if (Math.hypot(G.xs[i] - x, G.zs[j] - z) < 8) return { G, i, j, cx: G.xs[i], cz: G.zs[j] };
+    }
+    return null;
+  };
+  const roadOf = (L, x, z) => {   // another road this end touches (a T-junction)
+    for (const L2 of T.lines) {
+      if (L2 === L || L2.rail || L2.island) continue;
+      let best = Infinity, bs = 0;
+      for (const p of L2.pts) { const d = Math.hypot(p.x - x, p.z - z); if (d < best) { best = d; bs = p.s; } }
+      if (best < L2.w / 2 + 3) return { L2, s: bs };
+    }
+    return null;
+  };
+  // A point on the line at arc length s, with its direction.
+  const at = (L, s) => {
+    const P = L.pts;
+    let k = 0;
+    while (k < P.length - 2 && P[k + 1].s < s) k++;
+    const a = P[k], b = P[k + 1], t = Math.max(0, Math.min(1, (s - a.s) / ((b.s - a.s) || 1)));
+    const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+    return { x: a.x + dx * t, z: a.z + dz * t, ux: dx / l, uz: dz / l };
+  };
+  for (const L of T.lines) {
+    if (L.rail || L.island) continue;
+    const P = L.pts, total = P[P.length - 1].s, off = L.w / 4;
+    const ends = [0, 1].map((e) => {
+      const p = e ? P[P.length - 1] : P[0];
+      const g = atGrid(p.x, p.z);
+      if (g) return { kind: 'grid', g, trim: Math.max(2, STOP_BACK - Math.hypot(p.x - g.cx, p.z - g.cz)) };
+      const j = roadOf(L, p.x, p.z);
+      if (j) return { kind: 'join', j, trim: Math.max(2, j.L2.w / 2 + 2.5 - Math.hypot(p.x - at(j.L2, j.s).x, p.z - at(j.L2, j.s).z)) };
+      return { kind: 'dead', trim: 4 };
+    });
+    const sA = ends[0].trim, sB = total - ends[1].trim;
+    if (sB - sA < 20) continue;
+    // Where the lane nodes go: every <= 15 m, closer in tight bends; fixed stops 10 m either side of a railway gate.
+    const gates = (R.gates || []).filter((G) => G.road === L.id && G.rs > sA + 12 && G.rs < sB - 12);
+    const ss = [sA];
+    let lastDir = at(L, sA);
+    for (let s = sA + 3; s < sB - 4; s += 3) {
+      if (gates.some((G) => Math.abs(s - G.rs) < 10)) continue;
+      const d = at(L, s), turned = Math.acos(Math.max(-1, Math.min(1, d.ux * lastDir.ux + d.uz * lastDir.uz)));
+      if (s - ss[ss.length - 1] >= 15 || (turned > 0.32 && s - ss[ss.length - 1] >= 5)) { ss.push(s); lastDir = d; }
+    }
+    for (const G of gates) ss.push(G.rs - 10, G.rs + 10);
+    ss.push(sB);
+    ss.sort((a, b) => a - b);
+    const fwd = [], bwd = [];
+    for (const s of ss) {
+      const d = at(L, s), lx = d.uz, lz = -d.ux;   // the driver's left going "forward" (increasing s)
+      const nearEnd = s - sA < 25 || sB - s < 25 || gates.some((G) => Math.abs(s - G.rs) < 16);
+      fwd.push({ node: net.add(d.x + lx * off, d.z + lz * off, !nearEnd), s });
+      bwd.push({ node: net.add(d.x - lx * off, d.z - lz * off, !nearEnd), s });
+    }
+    bwd.reverse();
+    for (let i = 0; i + 1 < fwd.length; i++) net.link(fwd[i].node, fwd[i + 1].node);
+    for (let i = 0; i + 1 < bwd.length; i++) net.link(bwd[i].node, bwd[i + 1].node);
+    for (const G of gates) {   // the stop before the gate, each way
+      net.nodes[fwd.find((f) => Math.abs(f.s - (G.rs - 10)) < 0.01).node].gate = G;
+      net.nodes[bwd.find((b) => Math.abs(b.s - (G.rs + 10)) < 0.01).node].gate = G;
+    }
+    for (const n of [...fwd, ...bwd]) net.nodes[n.node].fast = L.fast || 1;
+    lanes.set(L, { fwd, bwd });
+    // The two ends: leaving / arriving lanes there, and which way is "out of the junction".
+    for (const e of [0, 1]) {
+      const E = ends[e], p = at(L, e ? sB : sA);
+      const out = e ? bwd[0] : fwd[0], inn = e ? fwd[fwd.length - 1] : bwd[bwd.length - 1];
+      const ox = e ? -p.ux : p.ux, oz = e ? -p.uz : p.uz;   // pointing away from the junction, along the road
+      if (E.kind === 'grid') {
+        const { G, i, j } = E.g, k = G.idx(i, j);
+        const hwOut = { node: out.node, dx: ox, dz: oz }, hwIn = { node: inn.node, dx: -ox, dz: -oz };
+        for (const a of G.incoming[k]) turnLink(net, a, hwOut);
+        for (const b of G.outgoing[k]) turnLink(net, hwIn, b);
+        if (G.signalAt[k] >= 0) {
+          const ownY = world.yOff; world.yOff = G.y;
+          signalPole(net, world, hwIn, G.signalAt[k], lamps, G.y);
+          world.yOff = ownY;
+        }
+      } else if (E.kind === 'join') later.push({ E, out, inn });
+      else {   // dead end: turn round
+        const mid = net.add(p.x + (e ? p.ux : -p.ux) * 1.5, p.z + (e ? p.uz : -p.uz) * 1.5, false);
+        net.link(inn.node, mid); net.link(mid, out.node);
       }
     }
+  }
+  // T-junctions (village roads off the highway): turn in from both directions, turn out both ways.
+  for (const { E, out, inn } of later) {
+    const ln = lanes.get(E.j.L2);
+    if (!ln) continue;
+    const sJ = E.j.s, F = ln.fwd, B = ln.bwd;
+    const fBefore = [...F].reverse().find((f) => f.s < sJ - 7), fAfter = F.find((f) => f.s > sJ + 7);
+    const bBefore = [...B].reverse().find((b) => b.s > sJ + 7), bAfter = B.find((b) => b.s < sJ - 7);
+    for (const n of [fBefore, bBefore]) if (n) net.link(n.node, out.node);
+    for (const n of [fAfter, bAfter]) if (n) net.link(inn.node, n.node);
+  }
+}
+
+export function buildNetwork(world, scene, regions = null) {
+  const net = new Network(), lamps = [];
+  const grids = [gridNet(net, world, LINES, LINES, 0, lamps, 0)];   // Navapur (exactly as before)
+  if (regions) {   // v12: the towns and the roads between them
+    for (const TN of Object.values(TOWNS)) grids.push(gridNet(net, world, TN.xs, TN.zs, TN.y, lamps, 40 + grids.length * 13));
+    highwayNet(net, world, regions, grids, lamps);
   }
   // All signal lamps in ONE draw call.
   const lampMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.36, 0.5), new THREE.MeshBasicMaterial({ toneMapped: false }), lamps.length);
@@ -247,6 +371,7 @@ export class Car {
       this.beam.visible = !!(game.atmo && game.atmo.isNight);
       this.mesh.add(this.beam);
     }
+    this.mesh.rotation.order = 'YXZ';   // v12: yaw, then the slope of the road (pitch)
     game.scene.add(this.mesh);
     if (game.wheels) game.wheels.add(this);
 
@@ -275,6 +400,7 @@ export class Car {
     this.segX = this.x; this.segZ = this.z;
     this.yaw = yawOf(N[this.target].x - this.x, N[this.target].z - this.z);
     this.speed = this.cruise * 0.5;
+    this.slopeT = 0; this.followGround();
     this.syncMesh();
   }
 
@@ -380,6 +506,8 @@ export class Car {
     const N = this.net.nodes;
     let desired = this.cruise;
     let aimX, aimZ;
+    const fastK = this.target >= 0 && N[this.target] && N[this.target].fast;   // v12: open highway - drive faster
+    if (fastK && !this.pursuing) desired *= fastK;
 
     if (this.direct) {
       aimX = this.direct.x; aimZ = this.direct.z;
@@ -472,7 +600,27 @@ export class Car {
     }
     this.x += Math.sin(this.yaw) * this.speed * dt;
     this.z += Math.cos(this.yaw) * this.speed * dt;
+    this.followGround();
     this.syncMesh();
+  }
+
+  // v12: out on the highways the land goes up and down (ghat roads, the bridges): stay on it, tilt with it.
+  followGround() {
+    if (inNavapur(this.x, this.z)) {
+      if (this.offGrid) { this.offGrid = false; this.y = 0; this.mesh.rotation.x = 0; }
+      return;
+    }
+    const W = this.game.world;
+    this.offGrid = true;
+    this.y = W.groundAt(this.x, this.z, this.y);
+    this.slopeT = (this.slopeT || 0) - 1;
+    if (this.slopeT <= 0) {
+      this.slopeT = 4;
+      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), L = this.halfL * 0.8;
+      const hF = W.groundAt(this.x + fx * L, this.z + fz * L, this.y), hB = W.groundAt(this.x - fx * L, this.z - fz * L, this.y);
+      this.pitch = clamp(-Math.atan2(hF - hB, 2 * L), -0.4, 0.4);
+    }
+    this.mesh.rotation.x = this.pitch || 0;
   }
 
   sense() {

@@ -452,6 +452,24 @@ export class GameAudio {
     }
   }
 
+  // v12: the train's two-tone horn (a long, low "poooon"), volume 0..1.
+  trainHorn(volume) {
+    if (!this.enabled || volume <= 0.02) return;
+    const now = this.ctx.currentTime, f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 1100;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(0.07 * volume, now + 0.08);
+    g.gain.setValueAtTime(0.07 * volume, now + 1.25);
+    g.gain.linearRampToValueAtTime(0, now + 1.6);
+    f.connect(g).connect(this.master);
+    for (const hz of [277, 349, 415]) {
+      const o = this.ctx.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(hz * 0.97, now); o.frequency.linearRampToValueAtTime(hz, now + 0.15);
+      o.connect(f); o.start(now); o.stop(now + 1.65);
+    }
+  }
+
   // ---------- v9.2: sounds that make the world feel real ----------
   // Empty shells tinkling on the ground after a shot.
   casings(n = 1) {
