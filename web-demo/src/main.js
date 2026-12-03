@@ -146,6 +146,7 @@ class Game {
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.45, 0.5, 1.0));
       this.composer.addPass(new OutputPass());
+      this.renderer.info.autoReset = false;   // count the whole frame (city + glow passes), not only the last pass
     }
     this.audio = new GameAudio();
     window.addEventListener('resize', () => this.resize());
@@ -1163,7 +1164,7 @@ class Game {
     this.sun.position.set(fx + SD.x * 100, fy + SD.y * 100, fz + SD.z * 100);
     this.sun.target.position.set(fx, fy, fz);
     this.skyDome.position.copy(this.camera.position);
-    if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
+    if (this.composer) { this.renderer.info.reset(); this.composer.render(); } else this.renderer.render(this.scene, this.camera);
   }
 
   // World that keeps living in every mode (traffic, people, police, effects).
