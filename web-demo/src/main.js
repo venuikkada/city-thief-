@@ -29,6 +29,7 @@ import { WEAPONS, SIGHTS } from './weapons.js';
 import { Loot } from './loot.js';
 import { makeSky } from './sky.js';
 import { Atmosphere } from './atmosphere.js';
+import { EnvFx } from './envfx.js';
 import { WheelSystem, carLod, CAR_COLORS } from './vehicles.js';
 import { Interact } from './interact.js';
 import { Interiors } from './interiors.js';
@@ -177,6 +178,7 @@ class Game {
 
     this.fx = new Effects(this.scene, quality);
     this.skids = new Skids(this);   // v13: tyre marks + tyre smoke
+    this.envfx = new EnvFx(this);   // v13 (after the regions: it makes their trees sway)
     this.cars = []; this.policeCars = []; this.peds = []; this.officers = []; this.ambient = [];
     this.wheels = new WheelSystem(this);
     this.pickups = new Pickups(this);
@@ -1155,6 +1157,7 @@ class Game {
     if (this.recycleT <= 0) { this.recycleT = 0.5; this.recycle(); }
     this.fx.update(dt);
     this.atmo.update(dt);
+    if (this.envfx) this.envfx.update(dt);   // v13: wind, lens rain, mist / haze, leaves, fireflies, spray, festivals
     if (this.live) this.live.update(dt);
     if (this.holi) this.holi.update(dt);
     if (this.markerMesh.visible) {
