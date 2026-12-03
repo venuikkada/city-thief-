@@ -203,6 +203,19 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   own share sheet and saves to Pictures/CityThief), CINEMATIC VIEW (F2 or Pause: no HUD, film bars), red arrows
   that point at whoever shoots you, stronger red edges for big hits, one-time tips (driving, police, low health,
   guns, photo mode, rain) and tips on the loading screen.
+  Final check fixes: a leftover "-- FPS" label in the bottom-left corner is gone, and Settings > SHOW FPS works
+  again (before, it only worked with ?fps in the address).
+  Kept simple on purpose (to stay small and fast): no swimming; no foot placement on slopes, face expressions,
+  get-in/get-out or reload animations; animals cannot be hurt; gunshots, blasts and crashes stay recorded sounds
+  (the rest is made in code) and stay MP3 (smaller Opus files do not play on older iPhones); dents are one shared
+  pattern; the radio plays code-made music; the 30+ people looks are colour changes on the existing body models;
+  the city is made in code, so loading it in parts saves very little (it is all in the 4.9 MB first download);
+  heat haze is a colour tint, not a shimmer; waves are moving ripples; festivals follow the game calendar; photo
+  filters need a newer Safari (older ones save the photo without the filter); one-time tips cannot be clicked
+  while the PC mouse is captured (they close by themselves after 9 s); story dialogue stays English (street talk
+  is Hindi/Telugu); a gamepad cannot move through menus (START pauses).
+  Next: measure FPS on a real Rs 8,000-10,000 phone (Settings > SHOW FPS), gamepad menus, Hindi/Telugu story
+  voices, swimming and shore waves, a Play Store release.
 - **v11.5: HARD missions (5-12 minutes each, tense but fair):** every story mission is now a job in 3 acts,
   and each act can really be failed. ACT 1 THE PLAN: sneak in and take out the lookouts quietly (chapter 5+:
   CCTV cameras too); spotted = ALARM (more guards at the job, the police come sooner; chapter 5+: at once); the

@@ -60,7 +60,6 @@ export class Hud {
     };
     this.dmgArrows = []; this.tipT = 0;
     if (this.el.tip) $('tip-ok').addEventListener('click', () => { this.tipT = 0; this.el.tip.classList.add('hidden'); });
-    if (!/fps/.test(location.search)) this.el.fps.style.display = 'none';   // add ?fps to the address to see it
     this.bigT = 0; this.frames = 0; this.fpsT = 0; this.flashT = 0; this.flash = false; this.toastT = 0;
     this.ppm = 0.8;
     this.cache = {};
@@ -438,15 +437,6 @@ export class Hud {
 
   update(dt) {
     const g = this.game, D = g.dispatch, P = g.player, E = this.el;
-
-    // Real frames per second (wall clock, not game time).
-    const now = performance.now();
-    this.frames++;
-    if (!this.fpsStart) this.fpsStart = now;
-    if (now - this.fpsStart >= 500) {
-      E.fps.textContent = `${Math.round(this.frames * 1000 / (now - this.fpsStart))} FPS`;
-      this.frames = 0; this.fpsStart = now;
-    }
 
     // Mode: on foot / in car.
     const flying = P.inCar && g.driving.car && g.driving.car.flies, mode = P.inCar ? (flying ? 'fly' : 'car') : 'foot';

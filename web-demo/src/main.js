@@ -226,7 +226,7 @@ class Game {
     this.refreshLists();
     this.stream = new Streamer(this);   // v12: chunks, level of detail, people budget, FPS
     this.stream.regions = this.regions;
-    this.stream.showFps(!!settings.fps);
+    this.stream.showFps(!!settings.fps || /[?&]fps\b/.test(location.search));   // Settings > Show FPS, or ?fps in the address
     window.__perf = () => this.stream.report();
 
     this.dispatch.onStars = (n, was) => {
