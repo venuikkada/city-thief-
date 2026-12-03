@@ -17,6 +17,7 @@ function slots() {
   PLACES.helipads.forEach((h, i) => S.push({ type: 'heli', color: HELI_COLORS[i % 4], x: h.x, z: h.z, yaw: 0 }));
   for (const a of PLACES.airstrips) S.push({ type: 'plane', color: 0xf4f4f2, x: a.x0 + 12, z: a.z, yaw: Math.PI / 2 });
   S.push({ type: 'boat', color: 0xf2f2f2, x: 115.5, z: -270, yaw: Math.PI });          // Navapur beach jetty
+  S.push({ type: 'bus', color: 0x2a6fb3, x: 112, z: 300, yaw: Math.PI / 2, find: true });   // v12: the BUS job waits by the mela ground
   S.push({ type: 'boat', color: 0xf2f2f2, x: -1144.5, z: -170, yaw: Math.PI });        // Sagarpet ferry pier
   S.push({ type: 'fishboat', color: 0x1d70b8, x: -1026.5, z: -160, yaw: Math.PI });    // fishing harbour
   S.push({ type: 'fishboat', color: 0xd62828, x: -989.5, z: -160, yaw: Math.PI });
@@ -30,12 +31,14 @@ function slots() {
   S.push({ type: 'bike', color: 0x9e1b1b, x: 30, z: 572, yaw: 0, find: true });
   S.push({ type: 'scooter', color: 0xf2f2f2, x: 36, z: 572, yaw: 0, find: true });
   for (const [x, z, t, c] of [[-1153.8, 80, 'scooter', 0x2e5e45], [-1073.8, 0, 'bike', 0x1d1e22], [-1000 + 6.2, 160, 'scooter', 0xd9d2c2],   // Sagarpet
-    [46.2, 1370, 'bike', 0x7a1f2b], [126.2, 1290, 'scooter', 0x22468f], [-33.8, 1450, 'bike', 0x1d1e22]]) {                                 // Rajgarh
+    [46.2, 1370, 'bike', 0x7a1f2b], [126.2, 1290, 'scooter', 0x22468f], [-33.8, 1450, 'bike', 0x1d1e22],                                   // Rajgarh
+    [-1073.8, 80, 'taxi', 0xf2c230], [126.2, 1370, 'auto', 0x2f7d32]]) {                                                                    // v12: job vehicles
     S.push({ type: t, color: c, x, z, yaw: Math.PI / 2, find: true });
   }
   // Navapur: on kerb parking places close to these points
   for (const [x, z, t, c] of [[-150, 150, 'firetruck', 0xb3121a], [150, -150, 'ambulance', 0xffffff], [0, 40, 'bike', 0x1d1e22],
-    [110, 100, 'scooter', 0x9e1b1b], [-90, -110, 'bike', 0x22468f], [40, -190, 'scooter', 0xf2f2f2], [-190, 30, 'bike', 0x7a1f2b]]) {
+    [110, 100, 'scooter', 0x9e1b1b], [-90, -110, 'bike', 0x22468f], [40, -190, 'scooter', 0xf2f2f2], [-190, 30, 'bike', 0x7a1f2b],
+    [60, 40, 'taxi', 0xf2c230], [-40, 190, 'taxi', 0xf2c230], [-150, -40, 'auto', 0x2f7d32]]) {   // v12: taxis + an auto for the TAXI job
     S.push({ type: t, color: c, x, z, yaw: 0, kerb: true });
   }
   return S;

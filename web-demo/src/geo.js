@@ -78,6 +78,7 @@ export const PADS = [
   { r: [-26, 698, 26, 742], h: null, blend: 12, g: 1 },                  // toll plaza
   { r: [30, 336, 180, 352], h: 1.0, blend: 8, g: 1 },                    // Navapur North station
   { c: [70, 286, 16], h: null, blend: 10, g: 1 },                        // Navapur helipad
+  { r: [140, 262, 232, 316], h: null, blend: 10, g: 2 },                 // v12: the mela ground
   { c: [-1272, 20, 16], h: 0, blend: 8, g: 1 },                          // Sagarpet helipad
   { c: [-340, 1452, 15], h: 47, blend: 10, g: 1 },                       // palace helipad
   { c: [-330, -1064, 14], h: 3.0, blend: 8, g: 1 },                      // island helipad
@@ -115,7 +116,7 @@ export const LABELS = [
   ['Lighthouse', -1352, -170, 'place'], ['Port', -1160, -120, 'place'], ['Fish Market', -1010, -88, 'place'],
   ['Waterfall', -398, -890, 'place'], ['Smuggler Base', -268, -1010, 'place'], ['Airstrip', -440, -1120, 'place'], ['Airstrip', 140, 1665, 'place'],
   ['Kesarpur', 330, 590, 'village'], ['Dhanpur', -330, 720, 'village'], ['Bhilwara', 560, 1230, 'village'], ['Jheelpur', -300, 1640, 'village'],
-  ['Navapur North Stn', 105, 356, 'place'], ['Ghat Road', -60, 980, 'place'],
+  ['Navapur North Stn', 105, 356, 'place'], ['Ghat Road', -60, 980, 'place'], ['Mela Ground', 186, 296, 'place'],
 ];
 
 // ---------- helpers ----------

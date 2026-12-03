@@ -830,6 +830,7 @@ export class Hud {
     };
     for (const H of PLACES.helipads) icon(H.x, H.z, '#3b4a5c', 'H', 8);
     for (const A of PLACES.airstrips) icon((A.x0 + A.x1) / 2, A.z, '#3b4a5c', '\u2708', 9);
+    if (g.side) g.side.mapIcons(icon, text, sc, X, Y);   // v12: jobs, races, jumps, shops, mela
     for (const S of (g.places && g.places.list) || []) {
       const own = g.places.owns(S.id);
       icon(S.x, S.z, own ? '#2fbf66' : '#59606b', '\u2302', 11);

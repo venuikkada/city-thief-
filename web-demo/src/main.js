@@ -40,6 +40,7 @@ import { Streamer } from './stream.js';
 import { Regions } from './regions.js';
 import { Railway } from './railway.js';
 import { Places } from './places.js';
+import { Side } from './side.js';
 import { Folk } from './folk.js';
 import { Fleet } from './fleet.js';
 
@@ -270,6 +271,7 @@ class Game {
     this.scene.add(this.markerMesh);
     this.free = new FreeWorld(this);   // v10.3: the next mission waits in the city (orange M)
     this.places = new Places(this);    // v12: safehouses (buy, rest, fast travel)
+    try { this.side = new Side(this); } catch (e) { console.warn('side', e); this.side = null; }   // v12 phase 5: things to do
 
     this.applySettings();
     applyLayout();
@@ -600,6 +602,7 @@ class Game {
     const P = this.player;
     const myCar = keep && P.inCar ? this.driving.car : null;
     if (this.free && !keep) this.free.setOffer(null);
+    if (this.side) this.side.reset();
     if (this.interact) this.interact.reset();
     if (this.interiors) this.interiors.closeAll();
     if (this.cylinders) this.cylinders.reset();
@@ -712,6 +715,7 @@ class Game {
     const o = this.free.offer;
     this.hud.setMission(tr('FREE ROAM'), (o ? `Go anywhere: Navapur, Sagarpet port, Rajgarh hills. Do what you want. Your next mission is the orange M on the map: MISSION ${o.def.id} · ${o.def.title.toUpperCase()} (${o.label}). Go there when you are ready. ` : 'Go anywhere: Navapur, Sagarpet port, Rajgarh hills. Do what you want. ')
       + 'Guns lie around (yellow light): walk up and PICK UP. Walk into any shop, steal cars, drive to the beach. Want a chase? Pause > CALL THE COPS.');
+    if (this.side) { this.side.freeHud(); if (this.side.shops) this.side.shops.wearLook(); }   // v12
     this.enterPlay();
     this.voice.pause(false);
     // v10.4: no box over the game - Vikram says where the next mission is (J on a PC shows the free-world help).
@@ -1144,6 +1148,7 @@ class Game {
       this.render();
       return;
     }
+    if (this.mode === 'side') { if (this.side) this.side.overlayUpdate(raw); else this.mode = 'play'; this.render(); return; }   // v12: phone / shop / mela game
     if (this.mode === 'paused' || this.mode === 'map' || this.mode === 'layout') { this.render(); return; }
 
     this.time += dt;
@@ -1242,6 +1247,7 @@ class Game {
     else if (input.stepsPressed) this.hud.showHow(howGuide('free'), 10);                 // free roam: how the free world works
     this.free.update(dt, input);   // v10.3: the next mission waits in the city (orange M)
     this.places.update(dt, input);  // v12: safehouses
+    if (this.side) this.side.update(dt, input);   // v12: jobs, races, shops, mela, street events, phone
     if (this.mode !== 'play') return;   // it started a mission (a flashback = cutscene mode)
     if (input.mapPressed) { this.openMap(); return; }
     if (input.camPressed && P.inCar) this.carCamFar = !this.carCamFar;
@@ -1522,6 +1528,7 @@ document.addEventListener('keydown', (e) => {
   if (game.choiceHook && (e.key === '1' || e.key === '2' || e.key === '3')) game.choiceHook(e.key === '1' ? 'a' : e.key === '2' ? 'b' : 'c');
   if (e.key === 'Escape' && game.mode === 'play' && !document.pointerLockElement) game.pause();
   if (game.mode === 'map' && (e.key === 'Escape' || e.key.toLowerCase() === 'm')) game.closeMap();
+  if (game.mode === 'side' && e.key === 'Escape' && game.side) game.side.closeOverlay();
 });
 $('btn-resume').addEventListener('click', () => { game.showScreen(null); game.mode = 'play'; game.controls.enabled = true; game.clock.getDelta(); game.audio.setMuted(!settings.sound); game.voice.pause(false); game.controls.lockMouse(); });
 $('btn-restart').addEventListener('click', () => { if (game.mission) game.startMission(game.mission.def.id); });

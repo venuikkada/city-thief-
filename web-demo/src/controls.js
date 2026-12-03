@@ -41,6 +41,8 @@ export class Controls {
       ['btn-talk', 'talk'], ['btn-rob', 'rob'], ['btn-buy', 'buy'], ['btn-push', 'push'], ['btn-hire', 'hire'], ['btn-photo', 'photo'],
       ['btn-mstart', 'mstart'],   // v10.3: START MISSION at the orange M
       ['btn-pcard', 'mstart'],    // v12: the safehouse card (BUY / REST)
+      ['btn-acard', 'mstart'],    // v12: the activity card (jobs, races, shops, mela)
+      ['btn-phone', 'phone'],     // v12: the phone (TAB on a PC)
       ['btn-special', 'special', true],   // v11: the mission's own action (FLASH, SPRAY, JUMP, PULL...) - Q on a PC
     ];
     for (const [id, name, held, look] of buttons) this.button(id, name, !!held, !!look);
@@ -49,7 +51,7 @@ export class Controls {
       if (!this.enabled) return;
       const k = e.key.toLowerCase();
       if (!this.keys.has(k)) {
-        const map = { ' ': 'jump', l: 'climb', c: 'crouch', r: 'reload', q: 'switch', e: 'enter', f: 'enter', g: 'pickup', p: 'callCops', v: 'cam', z: 'aim', m: 'map', t: 'takedown', x: 'holster', b: 'dance', n: 'bomb', y: 'talk', u: 'rob', i: 'buy', o: 'push', h: 'hire', k: 'photo', j: 'steps', enter: 'mstart' };
+        const map = { ' ': 'jump', l: 'climb', c: 'crouch', r: 'reload', q: 'switch', e: 'enter', f: 'enter', g: 'pickup', p: 'callCops', v: 'cam', z: 'aim', m: 'map', t: 'takedown', x: 'holster', b: 'dance', n: 'bomb', y: 'talk', u: 'rob', i: 'buy', o: 'push', h: 'hire', k: 'photo', j: 'steps', enter: 'mstart', tab: 'phone' };
         if (map[k]) this.pending[map[k]] = true;
         // 1 / 2 / 3 = gun slots (unless a "choose quiet or loud" question is on screen). X = put the gun away.
         if ((k === '1' || k === '2' || k === '3') && document.getElementById('choice').classList.contains('hidden')) this.pending['slot' + k] = true;
@@ -215,7 +217,7 @@ export class Controls {
       colorPressed: !!p.color, dancePressed: !!p.dance, bombPressed: !!p.bomb,
       talkPressed: !!p.talk, robPressed: !!p.rob, buyPressed: !!p.buy, pushPressed: !!p.push, hirePressed: !!p.hire, photoPressed: !!p.photo,
       special: h('special') || k.has('q'), specialPressed: !!p.special,   // v11 (main.js turns Q into it while a mission action shows)
-      stepsPressed: !!p.steps, mstartPressed: !!p.mstart, slot1Pressed: !!p.slot1, slot2Pressed: !!p.slot2, slot3Pressed: !!p.slot3, holsterPressed: !!p.holster, sightPressed: !!p.sight || !!p.cam, mouseAim: !!this.mouseAim, mouseAimChanged: !!this.mouseAimChanged,
+      stepsPressed: !!p.steps, mstartPressed: !!p.mstart, phonePressed: !!p.phone, slot1Pressed: !!p.slot1, slot2Pressed: !!p.slot2, slot3Pressed: !!p.slot3, holsterPressed: !!p.holster, sightPressed: !!p.sight || !!p.cam, mouseAim: !!this.mouseAim, mouseAimChanged: !!this.mouseAimChanged,
     };
     this.mouseAimChanged = false;
     this.lookX = 0; this.lookY = 0;

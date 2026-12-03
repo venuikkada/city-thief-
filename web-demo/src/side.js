@@ -48,6 +48,11 @@ export class Side {
     this.events = part('events', StreetEvents);
     this.phone = part('phone', Phone);
     this.parts = [this.jobs, this.races, this.collect, this.mela, this.shops, this.events].filter(Boolean);
+    const sp = $('side-panel');
+    if (sp) {
+      $('sp-close').addEventListener('click', (e) => { e.stopPropagation(); this.closeOverlay(); });
+      sp.addEventListener('pointerdown', (e) => { if (e.target === sp) this.closeOverlay(); });
+    }
   }
 
   get on() { const g = this.game; return g.mode === 'play' && !g.mission; }
@@ -57,6 +62,7 @@ export class Side {
   update(dt, input) {
     const g = this.game;
     this.t += dt;
+    for (const p of this.parts) if (p.always) { try { p.always(dt); } catch (e) { /* only looks */ } }
     if (!this.on) {
       if (this.act) this.stop('mission');
       this.hideCard();
@@ -64,7 +70,7 @@ export class Side {
       return;
     }
     if (input.phonePressed && this.phone && !g.player.dead) { this.phone.open(); return; }
-    for (const p of this.parts) { try { p.update(dt, input); } catch (e) { console.warn('side update', e); } }
+    for (const p of this.parts) if (p.update) { try { p.update(dt, input); } catch (e) { console.warn("side update", e); } }
     if (this.act) {
       try { this.act.update(dt, input); } catch (e) { console.warn('activity', e); this.stop('error'); }
     }
