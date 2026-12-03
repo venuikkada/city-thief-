@@ -305,6 +305,7 @@ export class Player {
     if (this.climbWall) { this.updateWallClimb(dt); return; }   // v11: climbing a building wall
     if (this.punchCd > 0) this.punchCd -= dt;
     if (this.punchT > 0) this.punchT -= dt;
+    if (this.kickT > 0) this.kickT -= dt;
     if (this.throwT > 0) this.throwT -= dt;
     if (this.throwCd > 0) this.throwCd -= dt;
 
@@ -770,11 +771,16 @@ export class Player {
   punch(o) {
     const g = this.game;
     if (this.punchCd > 0 || this.dead || this.inCar || !o || o.dead) return false;
-    this.punchCd = 0.45; this.punchT = 0.24; this.punchAt = o;
+    // v13: every 3rd hit of a quick combo is a front kick (harder, pushes him further back).
+    const t = this.game.time;
+    this.combo = t - (this.lastHitT || -9) < 1.3 ? (this.combo || 0) + 1 : 0; this.lastHitT = t;
+    const kick = this.combo % 3 === 2;
+    this.punchCd = kick ? 0.6 : 0.45; this.punchAt = o;
+    if (kick) { this.kickT = 0.34; this.punchT = 0; } else this.punchT = 0.24;
     this.yaw = yawOf(o.x - this.x, o.z - this.z);
     this.vx += Math.sin(this.yaw) * 1.6; this.vz += Math.cos(this.yaw) * 1.6;   // a step into the punch
-    o.takeDamage(PUNCH_DAMAGE, true, this.x, this.z);
-    if (!o.dead && o.stun) o.stun(0.9, this.x, this.z);
+    o.takeDamage(PUNCH_DAMAGE * (kick ? 1.5 : 1), true, this.x, this.z);
+    if (!o.dead && o.stun) o.stun(kick ? 1.3 : 0.9, this.x, this.z);
     g.audio.punch();
     g.camera3p.kick(0.5);
     g.hud.hitMarker(o.dead, false);
@@ -940,6 +946,7 @@ export class Player {
       const swing = !!o || this.throwT > 0;
       this.aimW = swing ? moveTowards(this.aimW || 0, 1, 30 * dt) : moveTowards(this.aimW || 0, holdingGun && this.reloadT <= 0 ? 1 : 0, 8 * dt);
       this.rig.setAim(this.aimW, _dir);
+      this.rig.kickW = this.kickT > 0 ? Math.sin(Math.PI * (1 - this.kickT / 0.34)) : 0;   // v13 front kick
       this.rig.update(dt, 0);
       // rig.update() turns the body back on, so hide it again while looking down the sight.
       if (!this.inCar) this.mesh.visible = !this.fp;

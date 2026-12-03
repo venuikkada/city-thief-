@@ -200,7 +200,7 @@ export class CharacterRig {
     this.reverse = false;
     // v13: head turns (looks at Vikram, glances about), flinch when hit, falling body.
     this.lookYaw = 0; this.lookPitch = 0; this.glanceT = Math.random() * 4; this.glance = 0; this.flinchT = 0; this.mixed = false;
-    this.fallAng = 0; this.fallV = 0; this.settled = false; this.frozen = false;
+    this.fallAng = 0; this.fallV = 0; this.settled = false; this.frozen = false; this.kickW = 0;
   }
 
   // Blend idle / walk / run / sprint from the real speed (m/s). crouch 0..1.
@@ -285,6 +285,7 @@ export class CharacterRig {
     if (!this.mixed) return;
     if (this.moveCrouch > 0.01 || Math.abs(this.twist) > 0.01 || Math.abs(this.lean) > 0.01) this.poseExtras();
     if (this.aimW > 0.01) this.poseArms();
+    if (this.kickW > 0.01) this.poseKick(this.kickW);
     if (distanceToCamera < LOD.life) this.poseLife(dt);
   }
 
@@ -316,6 +317,18 @@ export class CharacterRig {
     if (b.LeftLeg) rotateWorld(b.LeftLeg, left, 0.5 * e);
     if (b.RightLeg) rotateWorld(b.RightLeg, left, 0.35 * e);
     if (b.Head) rotateWorld(b.Head, left, 0.45 * e);
+  }
+
+  // v13 front kick (w 0..1): the right leg swings up and forward, the body leans back to balance.
+  poseKick(w) {
+    const b = this.bones;
+    if (!b.RightUpLeg) return;
+    this.root.updateMatrixWorld(true);
+    const y = this.root.rotation.y, left = _v4.set(Math.cos(y), 0, -Math.sin(y));
+    if (b.Spine) rotateWorld(b.Spine, left, -0.3 * w);
+    rotateWorld(b.RightUpLeg, left, -1.25 * w);
+    if (b.RightLeg) rotateWorld(b.RightLeg, left, 0.15 * w);
+    if (b.LeftLeg) rotateWorld(b.LeftLeg, left, 0.25 * w);
   }
 
   // v13 "alive" layer on top of the clips: the head turns to look at Vikram when he is close (and glances
