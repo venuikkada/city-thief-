@@ -36,6 +36,7 @@ import { Voice } from './voice.js';
 import { LayoutEditor, applyLayout } from './layout.js';
 import { LANGS, setLang, getLang, t as tr, applyLanguage, howGuide, howLine } from './i18n.js';
 import { FreeWorld } from './freeworld.js';
+import { Streamer } from './stream.js';
 
 // Cinematic colour grade, done inside the normal tone mapping (no extra screen pass, cheap on phones):
 // filmic curve + a little more colour and contrast + teal shadows and warm highlights.
@@ -64,14 +65,21 @@ setLang(settings.lang || 'en');   // menus, police and shop messages, Vikram's r
 if (settings.v !== 5) { settings.drive = 'buttons'; settings.music = true; settings.v = 5; }   // v5: arrow buttons for cars by default
 const params = new URLSearchParams(location.search);
 const mem = navigator.deviceMemory || 8;
-let quality = settings.gfx || (isTouch ? (mem <= 4 ? 'low' : 'medium') : 'high');
+// v12: AUTO graphics - picked from the phone's memory, cores and graphics chip (Settings can change it).
+const GPU = (() => { try { const c = document.createElement('canvas').getContext('webgl'); const e = c && c.getExtension('WEBGL_debug_renderer_info'); return e ? String(c.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; } catch (e) { return ''; } })();
+const weakGpu = /Mali-(4|T6|T7|T8|G5[12]|G31)|Adreno \(TM\) (2|3|4|50|51|52|53)|PowerVR|SGX|SwiftShader/i.test(GPU);
+const cores = navigator.hardwareConcurrency || 8;
+const autoQuality = isTouch ? (mem <= 4 || cores <= 4 || weakGpu ? 'low' : 'medium') : (weakGpu ? 'medium' : 'high');
+let quality = settings.gfx || autoQuality;
 for (const q of ['low', 'medium', 'high']) if (params.has(q)) quality = q;
 
 // How many cars / people live around the player (the city is big; they follow you around).
+// v12: at most 20 moving cars (traffic + police patrols) and 40 people near the player (stream.js keeps the
+// street sellers / bench sitters that are further away waiting, hidden).
 const COUNTS = {
-  low: { cars: 30, police: 2, people: 20, life: 10, spots: 10, park: 62, parkP: 0.5 },
-  medium: { cars: 48, police: 3, people: 32, life: 17, spots: 16, park: 80, parkP: 0.58 },
-  high: { cars: 64, police: 3, people: 48, life: 99, spots: 30, park: 100, parkP: 0.62 },
+  low: { cars: 10, police: 2, people: 14, life: 12, spots: 8, park: 46, parkP: 0.45 },
+  medium: { cars: 15, police: 2, people: 18, life: 24, spots: 10, park: 66, parkP: 0.55 },
+  high: { cars: 18, police: 2, people: 20, life: 99, spots: 10, park: 86, parkP: 0.6 },
 };
 // Evening sun over the sea (south-west).
 const SUN_DIR = new THREE.Vector3(-0.55, 0.42, -0.72).normalize();
@@ -185,6 +193,9 @@ class Game {
     for (const p of this.streetLife.slice(n.life)) { p.remove(); p.home = null; }
     this.streetLife = this.streetLife.slice(0, n.life);
     this.refreshLists();
+    this.stream = new Streamer(this);   // v12: chunks, level of detail, people budget, FPS
+    this.stream.showFps(!!settings.fps);
+    window.__perf = () => this.stream.report();
 
     this.dispatch.onStars = (n, was) => {
       if (!(n > 0 && was === 0)) return;
@@ -302,15 +313,15 @@ class Game {
       const d = dist(c.x, c.z, P.x, P.z);
       if (c.parked || c.wrecked) { if (d > 230) this.removeCar(c); continue; }
       if (c.isPolice && c.pursuing) continue;
-      if (d < 125) continue;
-      const spot = this.freeSpots(25, 110, true)[0];
+      if (d < 115) continue;
+      const spot = this.freeSpots(25, 100, true)[0];
       if (spot === undefined) continue;
       c.upcoming = []; c.direct = null; c.lateral = 0; c.obstacle = null;
       c.init(spot);
     }
     const traffic = this.cars.filter((c) => !c.isPolice && !c.parked && !c.wrecked && !c.playerControlled && !c.missionCar).length;
     for (let k = 0; k < 3 && traffic + k < n.cars; k++) {
-      const spot = this.freeSpots(25, 110, true)[0];
+      const spot = this.freeSpots(25, 100, true)[0];
       if (spot !== undefined) { const c = new Car(this, randomTrafficType(), randomCarColor()); c.init(spot); this.cars.push(c); }
     }
     this.updateParking();
@@ -1050,7 +1061,7 @@ class Game {
     this.world.update(dt, this.time);
     for (const c of this.cars) c.update(dt);
     for (const p of this.peds) p.update(dt);
-    for (const a of [...this.ambient]) a.update(dt);
+    for (const a of [...this.ambient]) if (!a.sleep) a.update(dt);   // (v12: far street life waits)
     for (const o of [...this.officers]) o.update(dt);
     this.pickups.update(dt);
     if (this.loot) this.loot.update(dt);
@@ -1092,7 +1103,8 @@ class Game {
 
   loop() {
     requestAnimationFrame(this.loop);
-    const raw = Math.min(this.clock.getDelta(), 0.05);
+    const raw0 = this.clock.getDelta(), raw = Math.min(raw0, 0.05);
+    if (this.stream) this.stream.update(raw, raw0);   // v12: what is drawn near and far
     this.soundT = (this.soundT || 0) - raw;
     if (this.soundT <= 0) { this.soundT = 0.5; try { this.checkSound(); } catch (e) { /* never break the game */ } }
     if (this.slowT > 0) { this.slowT -= raw; this.timeScale += ((this.slowT > 0 ? this.slowScale : 1) - this.timeScale) * Math.min(1, raw * 12); }
@@ -1418,7 +1430,8 @@ function openSettings(from) {
   settingsReturn = from;
   $('set-look').value = settings.look; $('set-aim').value = settings.aim; $('set-btn').value = settings.btn;
   $('set-invert').checked = !!settings.invert; $('set-sound').checked = !!settings.sound;
-  $('set-diff').value = String(settings.diff); $('set-gfx').value = quality;
+  $('set-diff').value = String(settings.diff); $('set-gfx').value = settings.gfx || 'auto';
+  $('set-fps').checked = !!settings.fps;
   $('set-assist').checked = !!settings.assist; $('set-drive').value = settings.drive; $('set-music').checked = !!settings.music;
   $('set-voice').checked = settings.voice !== false;
   game.showScreen('settings-screen');
@@ -1428,14 +1441,16 @@ function saveSettings() {
   settings.invert = $('set-invert').checked; settings.sound = $('set-sound').checked; settings.diff = $('set-diff').value;
   settings.assist = $('set-assist').checked; settings.drive = $('set-drive').value; settings.music = $('set-music').checked;
   settings.voice = $('set-voice').checked;
-  const gfx = $('set-gfx').value;
+  const gfxSel = $('set-gfx').value, gfx = gfxSel === 'auto' ? autoQuality : gfxSel;
   const gfxChanged = gfx !== quality;
-  settings.gfx = gfx;
+  settings.gfx = gfxSel === 'auto' ? null : gfxSel;
+  settings.fps = $('set-fps').checked;
+  if (game.stream) game.stream.showFps(settings.fps);
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* fine */ }
   game.applySettings();
   if (gfxChanged) location.href = location.pathname;   // new graphics level needs a reload
 }
-for (const id of ['set-look', 'set-aim', 'set-btn', 'set-invert', 'set-sound', 'set-diff', 'set-assist', 'set-drive', 'set-music', 'set-voice']) $(id).addEventListener('change', saveSettings);
+for (const id of ['set-look', 'set-aim', 'set-btn', 'set-invert', 'set-sound', 'set-diff', 'set-assist', 'set-drive', 'set-music', 'set-voice', 'set-fps']) $(id).addEventListener('change', saveSettings);
 $('btn-shop').addEventListener('click', () => { renderShop(); game.showScreen('shop-screen'); });
 $('btn-layout').addEventListener('click', () => game.layoutEditor.open(settingsReturn === 'pause' ? 'pause' : 'settings'));
 $('btn-pause-layout').addEventListener('click', () => game.layoutEditor.open('pause'));

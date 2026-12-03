@@ -996,3 +996,8 @@ body.editing #btn-special { display: flex !important; }
 #result-tip.hidden { display: none; }
 .mcard .easy.hard { background: #c0392b; color: #fff; }
 .mcard .chal { margin-top: 3px; color: #ffc531; font-weight: 800; font-size: 11px; }
+
+/* v12: FPS counter (Settings > Show FPS) */
+#fps { position: fixed; z-index: 70; left: max(8px, env(safe-area-inset-left)); bottom: max(4px, env(safe-area-inset-bottom)); padding: 2px 7px; border-radius: 6px;
+  background: rgba(0,0,0,0.55); color: #7dff8a; font: 700 11px/1.4 system-ui, sans-serif; pointer-events: none; }
+#fps.hidden { display: none; }

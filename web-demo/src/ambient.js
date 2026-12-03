@@ -311,6 +311,7 @@ export class SpotLife {
         const camD = Math.hypot(s.x - g.camera.position.x, s.z - g.camera.position.z);
         if (camD < 30) continue;   // do not pop in right in front of the camera
         const p = new AmbientPerson(g, s.x, s.z, s.yaw, { gesture: s.gesture });
+        p.spotLife = true;   // v12: counted in the people budget (stream.js)
         if (s.gesture === 'sit') p.rig.setGesture('sit');
         g.ambient.push(p);
         s.person = p; this.active++;

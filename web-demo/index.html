@@ -26,6 +26,7 @@
   <div id="hurt" class="hidden"></div>
 
   <!-- ===================== HUD ===================== -->
+  <div id="fps" class="hidden">-- FPS</div>
   <div id="sound-alert" class="hidden"><span id="sound-alert-text">&#128263; TAP HERE FOR SOUND</span><button id="sound-alert-btn" class="hidden">TURN SOUND UP</button></div>
   <div id="hud" class="hidden foot">
     <!-- Scope view (2X / 4X / 8X): first in the HUD so the map, money and buttons stay on top. -->
@@ -294,7 +295,8 @@
         <label class="row">Difficulty
           <select id="set-diff"><option value="0.7">Easy</option><option value="1">Normal</option><option value="1.3">Hard</option></select></label>
         <label class="row">Graphics
-          <select id="set-gfx"><option value="low">Low (old phones)</option><option value="medium">Medium (phones)</option><option value="high">High (computers)</option></select></label>
+          <select id="set-gfx"><option value="auto">Auto (best for this device)</option><option value="low">Low (budget phones)</option><option value="medium">Medium (phones)</option><option value="high">High (computers)</option></select></label>
+        <label class="row">Show FPS <input type="checkbox" id="set-fps"></label>
       </div>
       <button class="big-btn alt small" id="btn-layout">CUSTOMIZE CONTROLS (move &amp; resize buttons)</button>
       <p class="small-note">Phone: left thumb = joystick (push to the edge to sprint, drag far up to lock sprint). In a car: arrow buttons or the joystick. Tap the mini-map for the full map.<br>Computer: click the game to capture the mouse. WASD move/drive, Shift sprint/nitro, Space jump/drift, C crouch, R reload, 1 / 2 / wheel guns, E car, G pick up, T takedown / fight (punch), H horn, V car camera, M map, right-click aim, left-click fire, Esc release the mouse.</p>

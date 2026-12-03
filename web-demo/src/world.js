@@ -42,7 +42,7 @@ export function blockRect(i, j) {
 }
 
 const LAMP_GLOW = new THREE.Color(3.2, 2.4, 1.3);
-const CHUNK = 240;
+const CHUNK = 200;   // v12: 200 m chunks (stream.js shows near ones in full detail, far ones simple, none past the fog)
 const CELL = 24;
 
 export class World {
@@ -857,6 +857,9 @@ export class World {
       mesh.geometry.computeBoundingSphere();
       mesh.userData.chunk = key;
       this.scene.add(mesh);
+      // v12: the streamer hides far chunks (small parts sooner than big walls).
+      mesh.geometry.computeBoundingBox();
+      (this.chunkMeshes = this.chunkMeshes || []).push({ mesh, mat, box: mesh.geometry.boundingBox, detail: !/walls|glassA|shop|lobby|ground/.test(mat) });
     }
     this.chunks.clear();
     const wg = new THREE.BufferGeometry();
