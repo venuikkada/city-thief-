@@ -10,6 +10,7 @@ export class Platforms {
     const p = {
       x: o.x, z: o.z, w: o.w, d: o.d, top: o.top, bottom: o.bottom ?? o.top - (o.thick ?? 0.6), solid: o.solid !== false,
       move: o.move || null, mesh: o.mesh || null, meshY: o.meshY ?? 0, riders: [], dx: 0, dz: 0, dy: 0, tag: o.tag || null, free: !!o.free,   // free: a roof made for climbing (removed when far)
+      keep: !!o.keep,   // v12: part of the world (the ferry): stays when a mission ends
     };
     this.bounds(p);
     this.list.push(p);
@@ -17,7 +18,7 @@ export class Platforms {
   }
   bounds(p) { p.x0 = p.x - p.w / 2; p.x1 = p.x + p.w / 2; p.z0 = p.z - p.d / 2; p.z1 = p.z + p.d / 2; }
   remove(p) { this.list = this.list.filter((q) => q !== p); }
-  clear() { this.list = []; this.t = 0; }
+  clear() { this.list = this.list.filter((p) => p.keep); this.t = 0; }
 
   // Moving platforms move first (before Vikram), so he rides along without sliding off.
   update(dt) {

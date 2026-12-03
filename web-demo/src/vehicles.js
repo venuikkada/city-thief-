@@ -5,6 +5,7 @@
 //  - alloy wheels that spin and steer (ALL wheels in the city share 2 draw calls)
 // Each car is ONE mesh with ONE material (its paint colour), so the streets can hold many cars.
 // Types: hatchback, sedan, suv, sports, taxi, police, van, ambulance, truck, bus, auto (rickshaw), boat.
+// v12: + bike, scooter, police jeep, fire engine, fishing boat, helicopter, small plane, and the ferry.
 import * as THREE from 'three';
 import { BOX, signGeometry } from './mesh.js';
 import { policeDecal } from './textures.js';
@@ -28,11 +29,22 @@ export const VEHICLE_SIZE = {
   govcar: { l: 4.2, w: 1.7 },      // v11: the old white government car (red beacon on the roof)
   tractor: { l: 3.6, w: 1.9 },     // v11: village tractor (missions 47, 53)
   camelcart: { l: 5.3, w: 1.7 },   // v11: camel cart (mission 47)
+  bike: { l: 2.1, w: 0.8 },         // v12: motorbike
+  scooter: { l: 1.8, w: 0.72 },     // v12: scooter
+  policejeep: { l: 4.2, w: 1.8 },   // v12: police jeep (soft top)
+  firetruck: { l: 8.2, w: 2.5 },    // v12: fire engine
+  fishboat: { l: 7.5, w: 2.4 },     // v12: fishing boat
+  heli: { l: 7.4, w: 2.0 },         // v12: helicopter (the body; the rotor is above people and cars)
+  plane: { l: 7.4, w: 2.4 },        // v12: small plane (the high wing is above cars)
 };
+// v12: what each new kind of vehicle is
+export const FLOATS = new Set(['boat', 'fishboat']);
+export const FLIES = new Set(['heli', 'plane']);
+export const TWO_WHEEL = new Set(['bike', 'scooter']);
 
 // Indian city traffic: lots of small cars and autos, some SUVs, taxis, vans, trucks and buses.
 export const TRAFFIC_TYPES = ['hatchback', 'hatchback', 'hatchback', 'sedan', 'sedan', 'sedan', 'suv', 'suv', 'auto', 'auto', 'auto',
-  'taxi', 'taxi', 'van', 'sports', 'truck', 'bus'];
+  'taxi', 'taxi', 'van', 'sports', 'truck', 'bus', 'bike', 'bike', 'scooter', 'scooter'];   // v12: + two-wheelers
 export const CAR_COLORS = [0xf2f2f2, 0xf2f2f2, 0xc9ccd1, 0xbfc3c9, 0x1d1e22, 0x9e1b1b, 0x22468f, 0x6b6e73, 0x2e5e45, 0xd9d2c2, 0xb36b1e, 0x7a1f2b, 0x3d4a5c];
 
 // ---------- Part "materials", stored per vertex: colour + (glow, paint, roughness, metalness) ----------
@@ -699,6 +711,240 @@ function buildCamelCart() {
   return G.build();
 }
 
+// ---------- v12: two-wheelers, police jeep, fire truck, fishing boat, helicopter, small plane, ferry ----------
+const fixed = (c, r = 0.75, m = 0) => ({ c, paint: 0, r, m });   // a colour that is not tinted by the paint
+const RIDERS = [   // shirt, trousers, helmet (AI riders are baked into the model: no extra draw call)
+  [[0.82, 0.2, 0.16], [0.12, 0.16, 0.3], [0.08, 0.08, 0.09]],
+  [[0.95, 0.93, 0.88], [0.25, 0.22, 0.2], [0.75, 0.08, 0.06]],
+  [[0.18, 0.42, 0.62], [0.1, 0.1, 0.12], [0.92, 0.92, 0.9]],
+];
+const SKIN = fixed([0.55, 0.36, 0.24], 0.7);
+// A rider sitting on a two-wheeler: seat (height, z), hands on the bar (height, z), feet (height, z).
+function rider(G, k, seatY, seatZ, barY, barZ, footY, footZ) {
+  const [shirt, pants, helmet] = RIDERS[k % RIDERS.length].map((c) => fixed(c, 0.8));
+  G.add(BOX, pants, 0, seatY + 0.1, seatZ + 0.12, 0.36, 0.16, 0.5);                                    // thighs
+  for (const sx of [-1, 1]) {
+    const kz = seatZ + 0.36, ky = seatY + 0.08, ang = Math.atan2(kz - footZ, ky - footY);
+    G.add(BOX, pants, sx * 0.17, (ky + footY) / 2, (kz + footZ) / 2, 0.12, Math.hypot(ky - footY, kz - footZ), 0.12, ang, 0, 0);   // shins
+    const shY = seatY + 0.62, shZ = seatZ + 0.12, a2 = Math.atan2(barY - shY, barZ - shZ);
+    G.add(BOX, shirt, sx * 0.22, (shY + barY) / 2, (shZ + barZ) / 2, 0.09, 0.09, Math.hypot(barY - shY, barZ - shZ), -a2, 0, 0);    // arms
+    G.add(BOX, SKIN, sx * 0.22, barY, barZ, 0.08, 0.08, 0.08);
+  }
+  G.add(BOX, shirt, 0, seatY + 0.42, seatZ + 0.06, 0.42, 0.56, 0.24, 0.22, 0, 0);                      // body (leaning in)
+  G.add(SPH, SKIN, 0, seatY + 0.82, seatZ + 0.16, 0.11, 0.12, 0.11);
+  G.add(SPH, fixed(helmet, 0.25, 0.1), 0, seatY + 0.88, seatZ + 0.14, 0.15, 0.14, 0.17);                  // helmet
+}
+function buildBike(k) {
+  const G = new Geo();
+  G.add(SPH, P.paint, 0, 0.86, 0.2, 0.17, 0.13, 0.3);                                  // tank
+  G.add(BOX, P.seat, 0, 0.86, -0.3, 0.28, 0.09, 0.62);                                // seat
+  G.add(BOX, P.paint, 0, 0.7, -0.42, 0.26, 0.2, 0.5);                                 // side panels
+  G.add(BOX, P.trim, 0, 0.5, 0.05, 0.28, 0.3, 0.44);                                  // engine
+  G.add(BOX, P.chrome, 0, 0.5, 0.05, 0.3, 0.05, 0.4);
+  G.add(CYL, P.chrome, -0.17, 0.42, -0.45, 0.05, 0.75, 0.05, Math.PI / 2, 0, 0);    // exhaust
+  for (const sx of [-1, 1]) {
+    G.add(BOX, P.chrome, sx * 0.09, 0.66, 0.64, 0.04, 0.78, 0.04, -0.28, 0, 0);       // front fork
+    G.add(BOX, P.trim, sx * 0.09, 0.36, -0.33, 0.04, 0.05, 0.66);                     // swing arm
+    G.add(BOX, P.black, sx * 0.3, 1.04, 0.48, 0.14, 0.04, 0.05);                      // grips
+  }
+  G.add(BOX, P.black, 0, 1.03, 0.5, 0.66, 0.035, 0.035);                              // handlebar
+  G.add(BOX, P.paint, 0, 0.69, 0.73, 0.12, 0.035, 0.46);                              // mudguards
+  G.add(BOX, P.paint, 0, 0.7, -0.76, 0.14, 0.035, 0.42, 0.2, 0, 0);
+  G.add(SPH, P.head, 0, 0.93, 0.68, 0.09, 0.09, 0.05);                                 // headlight
+  G.add(BOX, P.black, 0, 0.93, 0.62, 0.2, 0.16, 0.08);
+  G.add(BOX, P.tail, 0, 0.8, -0.98, 0.12, 0.06, 0.04);
+  G.add(BOX, P.yplate, 0, 0.64, -0.99, 0.18, 0.1, 0.02);
+  if (k >= 0) rider(G, k, 0.9, -0.34, 1.04, 0.44, 0.36, 0.0);
+  return G.build();
+}
+function buildScooter(k) {
+  const G = new Geo();
+  G.add(BOX, P.paint, 0, 0.72, 0.4, 0.42, 0.72, 0.1, -0.16, 0, 0);                   // leg shield
+  G.add(BOX, P.black, 0, 0.3, 0.02, 0.34, 0.05, 0.58);                                // floor
+  G.add(SPH, P.paint, 0, 0.56, -0.38, 0.23, 0.22, 0.42);                               // rear body
+  G.add(BOX, P.seat, 0, 0.8, -0.33, 0.3, 0.09, 0.64);                                 // seat
+  G.add(BOX, P.paint, 0, 0.95, 0.5, 0.1, 0.36, 0.1);                                  // steering column
+  G.add(BOX, P.black, 0, 1.08, 0.5, 0.6, 0.05, 0.05);                                 // handlebar
+  G.add(BOX, P.paint, 0, 1.1, 0.52, 0.3, 0.1, 0.12);
+  G.add(BOX, P.head, 0, 1.1, 0.585, 0.16, 0.07, 0.02);
+  G.add(BOX, P.trim, 0, 0.45, 0.56, 0.05, 0.45, 0.05, -0.2, 0, 0);                    // fork
+  G.add(BOX, P.paint, 0, 0.5, 0.6, 0.12, 0.04, 0.34);                                 // front mudguard
+  G.add(BOX, P.tail, 0, 0.62, -0.79, 0.16, 0.06, 0.04);
+  G.add(BOX, P.yplate, 0, 0.47, -0.8, 0.17, 0.09, 0.02);
+  for (const sx of [-1, 1]) G.add(BOX, P.chrome, sx * 0.24, 1.28, 0.48, 0.06, 0.04, 0.02);   // mirrors
+  if (k >= 0) rider(G, k, 0.84, -0.36, 1.08, 0.44, 0.34, 0.14);
+  return G.build();
+}
+// v12: police jeep (soft top, white with a blue stripe; light bar added like the police SUV)
+const JEEP_W = [0.95, 0.96, 0.97], JEEP_B = [0.1, 0.22, 0.6];
+function buildJeep() {
+  const G = new Geo(), white = livery(JEEP_W, 0.35, 0.2), blue = livery(JEEP_B, 0.35, 0.2), canvas = fixed([0.32, 0.33, 0.3], 0.9);
+  G.add(BOX, white, 0, 0.82, 0, 1.76, 0.66, 4.0);                                     // body tub
+  G.add(BOX, white, 0, 1.12, 1.35, 1.72, 0.08, 1.3, 0.04, 0, 0);                      // bonnet
+  G.add(BOX, P.under, 0, 0.5, 0, 1.6, 0.2, 3.9);
+  for (const sx of [-1, 1]) {
+    G.add(BOX, blue, sx * 0.885, 0.86, 0, 0.02, 0.16, 3.96);                          // stripe
+    for (const z of [1.3, -1.3]) G.add(BOX, P.black, sx * 0.82, 0.98, z, 0.2, 0.08, 0.95);   // wheel arches
+    G.add(BOX, canvas, sx * 0.86, 1.48, -0.8, 0.04, 0.6, 2.4);                         // canvas sides
+    G.add(BOX, P.glass, sx * 0.875, 1.5, -0.45, 0.02, 0.34, 0.9);                     // side windows
+    G.add(BOX, P.black, sx * 0.86, 1.45, 0.55, 0.05, 0.6, 0.05, -0.2, 0, 0);          // windshield pillars
+    G.add(SPH, P.head, sx * 0.6, 0.92, 2.01, 0.11, 0.11, 0.04);                        // round headlights
+    G.add(BOX, P.tail, sx * 0.74, 0.86, -2.01, 0.12, 0.2, 0.03);
+  }
+  G.add(BOX, P.glass, 0, 1.47, 0.6, 1.62, 0.56, 0.04, -0.2, 0, 0);                    // windshield
+  G.add(BOX, canvas, 0, 1.79, -0.75, 1.76, 0.08, 2.55);                               // soft top
+  G.add(BOX, canvas, 0, 1.48, -2.0, 1.72, 0.62, 0.04);
+  G.add(BOX, P.seat, 0, 1.0, 0.05, 1.5, 0.3, 0.6);                                    // front seats
+  G.add(BOX, P.grille, 0, 0.85, 2.01, 0.86, 0.36, 0.04);
+  for (const z of [2.07, -2.07]) G.add(BOX, P.black, 0, 0.5, z, 1.8, 0.18, 0.12);    // bumpers
+  G.add(CYL, P.black, 0, 1.0, -2.14, 0.34, 0.2, 0.34, Math.PI / 2, 0, 0);            // spare wheel
+  G.add(BOX, P.plate, 0, 0.62, 2.14, 0.42, 0.11, 0.02);
+  return G.build();
+}
+// v12: fire engine (paint = red): cab, equipment body with roller doors, ladder on the roof, beacons.
+function buildFireTruck() {
+  const G = new Geo(), white = fixed([0.95, 0.95, 0.93], 0.4), door = fixed([0.72, 0.74, 0.76], 0.35, 0.6);
+  G.add(BOX, P.under, 0, 0.62, -0.2, 2.2, 0.42, 7.9);                                 // chassis
+  G.add(BOX, P.paint, 0, 1.72, 3.05, 2.44, 2.0, 2.0);                                 // cab
+  G.add(BOX, P.glass, 0, 2.18, 4.06, 2.2, 0.82, 0.04, -0.06, 0, 0);
+  for (const sx of [-1, 1]) G.add(BOX, P.glass, sx * 1.225, 2.15, 3.2, 0.02, 0.7, 1.3);
+  G.add(BOX, P.paint, 0, 1.75, -1.0, 2.48, 2.1, 6.0);                                 // body
+  for (const sx of [-1, 1]) {
+    for (const z of [-3.2, -1.0, 1.2]) G.add(BOX, door, sx * 1.245, 1.85, z, 0.02, 1.4, 1.9);   // roller doors
+    G.add(BOX, white, sx * 1.25, 0.95, -0.2, 0.02, 0.12, 8.05);                        // stripe
+    G.add(BOX, P.head, sx * 0.85, 1.05, 4.06, 0.3, 0.18, 0.04);
+    G.add(BOX, P.tail, sx * 1.0, 1.0, -4.01, 0.2, 0.3, 0.04);
+    G.add(BOX, P.chrome, sx * 0.45, 3.0, -0.6, 0.08, 0.08, 6.6);                       // ladder rails
+    G.add(BOX, P.tail, sx * 0.62, 2.82, 3.4, 0.4, 0.14, 0.26);                         // beacons
+  }
+  for (let z = -3.8; z <= 2.6; z += 0.5) G.add(BOX, P.chrome, 0, 3.0, z, 0.9, 0.05, 0.05);   // rungs
+  G.add(BOX, P.black, 0, 2.86, 3.4, 1.7, 0.08, 0.3);
+  G.add(BOX, P.grille, 0, 1.15, 4.06, 1.2, 0.5, 0.04);
+  G.add(BOX, P.chrome, 0, 0.62, 4.12, 2.4, 0.22, 0.12);                               // bumper
+  G.add(CYL, door, 0, 1.6, -4.05, 0.55, 0.5, 0.55, Math.PI / 2, 0, 0);                // hose reel
+  G.add(BOX, P.yplate, 0, 0.75, -4.02, 0.5, 0.12, 0.02);
+  return G.build();
+}
+// v12: fishing boat (paint = hull colour): white top band, wooden deck, wheelhouse, mast with a flag, nets.
+function buildFishBoat() {
+  const G = new Geo(), white = fixed([0.94, 0.94, 0.92], 0.6), red = fixed([0.62, 0.12, 0.1], 0.8), wood = fixed([0.5, 0.36, 0.22], 0.85);
+  const rings = [];
+  for (const z of [-3.7, -3.4, -2.6, -1.4, 0, 1.2, 2.1, 2.8, 3.3, 3.62, 3.75]) {
+    const k = Math.max(0, (z - 1.0) / 2.75);
+    const w = 1.2 * Math.sqrt(Math.max(0.02, 1 - k * k));
+    const keel = 0.02 + Math.max(0, z - 2.2) * 0.38, top = 1.3 + Math.max(0, z - 2.4) * 0.22;
+    const pts = [[0, keel], [w * 0.55, keel + 0.3], [w, 0.85], [w, top], [0, top + 0.01]];
+    for (let i = pts.length - 2; i >= 1; i--) pts.push([-pts[i][0], pts[i][1]]);
+    rings.push({ z, pts });
+  }
+  loft(G, rings, true, (x, y) => (y > 1.12 ? white : y < 0.45 ? red : P.paint), true);
+  G.add(BOX, wood, 0, 1.24, -0.2, 2.1, 0.06, 6.4);                                    // deck
+  G.add(BOX, white, 0, 2.05, -2.0, 1.6, 1.6, 1.5);                                    // wheelhouse
+  G.add(BOX, fixed([0.12, 0.3, 0.55], 0.5), 0, 2.9, -2.0, 1.8, 0.1, 1.7);
+  G.add(BOX, P.glass, 0, 2.35, -1.24, 1.4, 0.5, 0.02);
+  for (const sx of [-1, 1]) G.add(BOX, P.glass, sx * 0.81, 2.35, -2.0, 0.02, 0.45, 1.1);
+  G.add(BOX, wood, 0, 3.4, 1.3, 0.12, 4.2, 0.12);                                     // mast
+  G.add(BOX, fixed([1, 0.48, 0.05], 0.8), 0, 5.2, 0.95, 0.04, 0.5, 0.7);              // flag
+  G.add(BOX, fixed([0.24, 0.36, 0.28], 0.95), 0, 1.45, 0.6, 1.3, 0.36, 1.3);          // nets
+  G.add(BOX, wood, 0, 1.5, -3.2, 1.0, 0.3, 0.5);                                      // helm seat
+  G.add(BOX, P.tail, 1.2, 1.45, 2.4, 0.08, 0.08, 0.08);                              // port red, starboard green
+  G.add(BOX, { ...P.head, c: [0.2, 1, 0.3] }, -1.2, 1.45, 2.4, 0.08, 0.08, 0.08);
+  G.add(BOX, P.head, 0, 3.0, -1.2, 0.2, 0.1, 0.06);
+  return G.build();
+}
+const CONE = new THREE.CylinderGeometry(0.28, 1, 1, 12);
+// v12: helicopter (paint = body colour). The main and tail rotors are separate meshes that spin.
+function buildHeli() {
+  const G = new Geo(), dark = fixed([0.12, 0.12, 0.13], 0.5, 0.3), stripe = fixed([0.95, 0.95, 0.93], 0.4);
+  G.add(SPH, P.paint, 0, 1.5, 0.7, 0.95, 0.92, 1.9);                                   // cabin
+  G.add(SPH, P.glass, 0, 1.68, 1.35, 0.86, 0.74, 1.25);                                // canopy
+  G.add(BOX, P.paint, 0, 2.28, 0.1, 0.9, 0.42, 1.7);                                  // engine
+  G.add(CONE, P.paint, 0, 1.78, -2.45, 0.28, 4.0, 0.3, -Math.PI / 2, 0, 0);            // tail boom
+  G.add(BOX, P.paint, 0, 2.35, -4.4, 0.08, 1.1, 0.7, -0.35, 0, 0);                    // fin
+  G.add(BOX, P.paint, 0, 1.85, -3.85, 1.4, 0.06, 0.42);                               // stabiliser
+  G.add(BOX, stripe, 0, 1.25, 0.6, 1.92, 0.14, 2.2);                                  // stripe
+  for (const sx of [-1, 1]) {
+    G.add(BOX, dark, sx * 0.85, 0.1, 0.55, 0.09, 0.09, 3.3);                           // skids
+    for (const z of [1.35, -0.3]) G.add(BOX, dark, sx * 0.7, 0.45, z, 0.06, 0.75, 0.06, 0, 0, sx * 0.35);
+  }
+  G.add(BOX, P.tail, 0, 2.95, -4.6, 0.1, 0.1, 0.1);
+  G.add(BOX, P.head, 0, 0.75, 2.2, 0.16, 0.1, 0.1);
+  G.add(CYL, dark, 0, 2.62, 0.2, 0.12, 0.36, 0.12);                                   // rotor mast
+  return G.build();
+}
+// v12: small single-engine plane, high wing (paint = body colour). The propeller is a separate mesh.
+function buildPlane() {
+  const G = new Geo(), stripe = fixed([0.12, 0.3, 0.62], 0.4), dark = fixed([0.12, 0.12, 0.13], 0.5, 0.3);
+  G.add(SPH, P.paint, 0, 1.35, 0.7, 0.66, 0.72, 2.2);                                  // fuselage
+  G.add(CONE, P.paint, 0, 1.5, -2.25, 0.5, 3.1, 0.6, -Math.PI / 2, 0, 0);              // tail cone
+  G.add(SPH, P.glass, 0, 1.75, 1.05, 0.6, 0.48, 1.05);                                 // cabin windows
+  G.add(SPH, P.paint, 0, 1.3, 2.55, 0.56, 0.55, 0.62);                                 // engine cowling
+  G.add(SPH, P.chrome, 0, 1.3, 3.12, 0.14, 0.14, 0.2);                                 // spinner
+  G.add(BOX, P.paint, 0, 2.08, 0.9, 10.6, 0.12, 1.5);                                 // wing
+  G.add(BOX, stripe, 0, 2.15, 0.9, 10.62, 0.02, 0.3);
+  G.add(BOX, stripe, 0, 1.25, 0.2, 1.34, 0.16, 4.2);                                  // side stripe
+  G.add(BOX, P.paint, 0, 2.2, -3.5, 0.08, 1.25, 0.9, -0.3, 0, 0);                     // fin
+  G.add(BOX, P.paint, 0, 1.62, -3.45, 3.0, 0.06, 0.7);                                // tailplane
+  for (const sx of [-1, 1]) {
+    G.add(BOX, dark, sx * 1.55, 1.55, 0.85, 0.06, 2.15, 0.06, 0, 0, -sx * 1.08);       // wing struts
+    G.add(BOX, dark, sx * 0.75, 0.66, 0.5, 0.06, 0.98, 0.08, 0, 0, sx * 0.8);          // main gear legs
+    G.add(BOX, sx > 0 ? P.tail : { ...P.head, c: [0.2, 1, 0.3] }, sx * 5.3, 2.08, 0.9, 0.06, 0.12, 0.3);   // wing-tip lights
+  }
+  G.add(BOX, dark, 0, 0.7, 2.5, 0.06, 0.7, 0.06);                                     // nose gear
+  G.add(BOX, P.yplate, 0, 1.4, -1.6, 0.02, 0.2, 0.9);
+  return G.build();
+}
+// The spinning parts: main rotor (with a soft disc when it turns fast), tail rotor, propeller. One mesh each.
+const discMat = new THREE.MeshBasicMaterial({ color: 0x202224, transparent: true, opacity: 0, depthWrite: false });
+function spinGeo(kind) {
+  const key = 'spin:' + kind;
+  if (geoCache.has(key)) return geoCache.get(key);
+  const G = new Geo(), dark = fixed([0.08, 0.08, 0.09], 0.6, 0.2);
+  if (kind === 'rotor') { G.add(BOX, dark, 0, 0, 0, 10.2, 0.05, 0.32); G.add(BOX, dark, 0, 0, 0, 0.32, 0.05, 10.2); }
+  else if (kind === 'tail') { G.add(BOX, dark, 0, 0, 0, 0.03, 1.3, 0.12); G.add(BOX, dark, 0, 0, 0, 0.03, 0.12, 1.3); }
+  else G.add(BOX, dark, 0, 0, 0, 0.12, 2.0, 0.04);
+  geoCache.set(key, G.build());
+  return geoCache.get(key);
+}
+function spinner(kind) {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(spinGeo(kind), carMaterial(0xffffff)));
+  if (kind === 'rotor') {
+    const disc = new THREE.Mesh(CYL, discMat.clone()); disc.scale.set(5.1, 0.01, 5.1); g.add(disc); g.userData.disc = disc;
+    g.position.set(0, 2.82, 0.2);
+  } else if (kind === 'tail') g.position.set(0.12, 2.35, -4.55);
+  else g.position.set(0, 1.3, 3.26);
+  return g;
+}
+// v12 FERRY "Sagar Rani": a flat car-deck ferry (one mesh). Its deck top is at y = 1.0 (walkable platform).
+export function makeFerryMesh() {
+  const G = new Geo(), white = fixed([0.95, 0.95, 0.93], 0.5), blue = fixed([0.1, 0.3, 0.6], 0.45), red = fixed([0.62, 0.12, 0.1], 0.8);
+  const deck = fixed([0.42, 0.44, 0.46], 0.9), orange = fixed([1, 0.45, 0.05], 0.7), bench = fixed([0.45, 0.3, 0.18], 0.85);
+  G.add(BOX, blue, 0, 0.0, 0, 12, 1.9, 16);                                           // hull
+  G.add(BOX, red, 0, -0.85, 0, 12.04, 0.3, 16.04);
+  G.add(BOX, white, 0, 0.82, 0, 12.06, 0.25, 16.06);
+  G.add(BOX, deck, 0, 0.96, 0, 11.7, 0.08, 15.7);
+  for (const sx of [-1, 1]) {
+    G.add(BOX, white, sx * 5.9, 1.95, 0, 0.08, 0.08, 15.6);                           // railings
+    G.add(BOX, white, sx * 5.9, 1.5, 0, 0.05, 0.05, 15.6);
+    for (let z = -7.5; z <= 7.6; z += 2.5) G.add(BOX, white, sx * 5.9, 1.5, z, 0.08, 1.0, 0.08);
+    for (const z of [-5, 5]) G.add(BOX, bench, sx * 5.2, 1.25, z, 0.8, 0.5, 3.0);      // benches
+    G.add(CYL, orange, sx * 5.98, 1.55, 2.5, 0.42, 0.1, 0.42, 0, 0, Math.PI / 2);      // life rings
+  }
+  G.add(BOX, white, 0, 2.3, 0, 4, 2.6, 5);                                            // cabin
+  G.add(BOX, blue, 0, 3.65, 0, 4.4, 0.14, 5.4);
+  for (const sz of [-1, 1]) G.add(BOX, P.glass, 0, 2.7, sz * 2.51, 3.4, 0.8, 0.02);
+  for (const sx of [-1, 1]) G.add(BOX, P.glass, sx * 2.01, 2.7, 0, 0.02, 0.8, 4.2);
+  G.add(CYL, fixed([0.92, 0.75, 0.1], 0.6), 1.2, 4.4, -1.2, 0.35, 1.4, 0.35);       // funnel
+  G.add(CYL, fixed([0.1, 0.1, 0.1], 0.6), 1.2, 5.15, -1.2, 0.36, 0.12, 0.36);
+  G.add(BOX, P.head, 0, 3.85, 0, 0.3, 0.14, 0.3);
+  const m = new THREE.Mesh(G.build(), carMaterial(0xffffff));
+  m.castShadow = false; m.receiveShadow = true;
+  return m;
+}
+
+const V12 = { bike: buildBike, scooter: buildScooter, policejeep: buildJeep, firetruck: buildFireTruck, fishboat: buildFishBoat, heli: buildHeli, plane: buildPlane };
+
 // ---------- One shared material per paint colour (lights, glass, chrome are in the vertex data) ----------
 const paintCache = new Map();
 function carMaterial(hex) {
@@ -837,7 +1083,12 @@ function bodyGeometry(type, lo) {
   return geoCache.get(key);
 }
 function wheelDefs(type) {
-  if (type === 'boat') return [];
+  if (type === 'boat' || type === 'fishboat' || type === 'heli') return [];
+  if (type === 'bike') return [{ x: 0.001, y: 0.32, z: 0.72, r: 0.32, w: 0.11, front: true }, { x: 0.001, y: 0.32, z: -0.66, r: 0.32, w: 0.14 }];
+  if (type === 'scooter') return [{ x: 0.001, y: 0.24, z: 0.6, r: 0.24, w: 0.11, front: true }, { x: 0.001, y: 0.24, z: -0.55, r: 0.24, w: 0.13 }];
+  if (type === 'policejeep') return [1.3, -1.3].flatMap((z, i) => [1, -1].map((sx) => ({ x: sx * 0.76, y: 0.36, z, r: 0.36, w: 0.24, front: i === 0 })));
+  if (type === 'firetruck') return [2.8, -1.8, -2.9].flatMap((z, i) => [1, -1].map((sx) => ({ x: sx * 1.0, y: 0.52, z, r: 0.52, w: i ? 0.42 : 0.32, front: i === 0 })));
+  if (type === 'plane') return [{ x: 1.12, y: 0.32, z: 0.5, r: 0.32, w: 0.16 }, { x: -1.12, y: 0.32, z: 0.5, r: 0.32, w: 0.16 }, { x: 0.001, y: 0.27, z: 2.5, r: 0.27, w: 0.12, front: true }];
   if (type === 'tractor') return [{ x: 0.55, y: 0.4, z: 1.15, r: 0.4, w: 0.22, front: true }, { x: -0.55, y: 0.4, z: 1.15, r: 0.4, w: 0.22, front: true },
     { x: 0.8, y: 0.72, z: -0.9, r: 0.72, w: 0.42 }, { x: -0.8, y: 0.72, z: -0.9, r: 0.72, w: 0.42 }];
   if (type === 'camelcart') return [{ x: 0.86, y: 0.62, z: -1.3, r: 0.62, w: 0.12 }, { x: -0.86, y: 0.62, z: -1.3, r: 0.62, w: 0.12 }];
@@ -862,6 +1113,11 @@ export function makeVehicle(type, colorHex, castShadow) {
   } else if (type === 'boat') {
     if (!geoCache.has('boat')) geoCache.set('boat', buildBoat());
     body = new THREE.Mesh(geoCache.get('boat'), carMaterial(colorHex));
+  } else if (V12[type]) {   // v12: two-wheelers (with a rider when they are traffic), jeep, fire engine, boat, aircraft
+    const k = TWO_WHEEL.has(type) ? Math.floor(Math.random() * RIDERS.length) : -1;
+    const geo = (kk) => { const key = type + ':' + kk; if (!geoCache.has(key)) geoCache.set(key, V12[type](kk)); return geoCache.get(key); };
+    body = new THREE.Mesh(geo(k), carMaterial(type === 'policejeep' ? 0xffffff : colorHex));
+    if (k >= 0) { body.userData.riderGeo = geo(k); body.userData.emptyGeo = geo(-1); }
   } else if (type === 'tractor' || type === 'camelcart') {
     if (!geoCache.has(type)) geoCache.set(type, type === 'tractor' ? buildTractor() : buildCamelCart());
     body = new THREE.Mesh(geoCache.get(type), carMaterial(colorHex));
@@ -874,28 +1130,34 @@ export function makeVehicle(type, colorHex, castShadow) {
   body.castShadow = castShadow; body.receiveShadow = false;
   g.add(body);
   const out = { group: g, body, wheels: wheelDefs(type) };
-  if (type === 'police') {
-    const s = SPECS.police;
-    if (!decalMaterial) decalMaterial = new THREE.MeshStandardMaterial({ map: policeDecal(), roughness: 0.4, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2 });
-    const side = s.W / 2 + 0.012;
-    const decal = new THREE.Mesh(mergeDecals([
-      signGeometry(side, 0.86, -0.2, 2.6, 0.48, 1, 0, [0, 0, 1, 1]),
-      signGeometry(-side, 0.86, -0.2, 2.6, 0.48, -1, 0, [0, 0, 1, 1]),
-    ]), decalMaterial);
-    g.add(decal);
-    // Light bar: dark base + red and blue lamps that flash in a chase.
-    const roofY = s.cab.roof + 0.03;
-    const base = new THREE.Mesh(BOX, new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.5 }));
-    base.position.set(0, roofY + 0.05, -0.2); base.scale.set(1.25, 0.07, 0.3);
-    const red = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: 0x551111, toneMapped: false }));
-    red.position.set(-0.33, roofY + 0.14, -0.2); red.scale.set(0.52, 0.12, 0.26);
-    const blue = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: 0x111a55, toneMapped: false }));
-    blue.position.set(0.33, roofY + 0.14, -0.2); blue.scale.set(0.52, 0.12, 0.26);
-    g.add(base, red, blue);
-    out.red = red.material;
-    out.blue = blue.material;
+  if (type === 'police') policeKit(g, out, SPECS.police.W / 2 + 0.012, 0.86, -0.2, 2.6, 0.48, SPECS.police.cab.roof + 0.03, -0.2);
+  if (type === 'policejeep') policeKit(g, out, 0.9, 1.0, -0.7, 2.0, 0.3, 1.83, -0.5);
+  if (type === 'heli') {   // (the body sits so the box used for bumps is centred on it)
+    body.position.z = 1.05;
+    out.rotor = spinner('rotor'); out.tailRotor = spinner('tail');
+    out.rotor.position.z += 1.05; out.tailRotor.position.z += 1.05;
+    g.add(out.rotor, out.tailRotor);
   }
+  if (type === 'plane') { out.prop = spinner('prop'); g.add(out.prop); }
   return out;
+}
+// "POLICE" on both sides + a light bar: dark base, red and blue lamps that flash in a chase.
+function policeKit(g, out, side, y, z, len, h, roofY, barZ) {
+  if (!decalMaterial) decalMaterial = new THREE.MeshStandardMaterial({ map: policeDecal(), roughness: 0.4, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2 });
+  const decal = new THREE.Mesh(mergeDecals([
+    signGeometry(side, y, z, len, h, 1, 0, [0, 0, 1, 1]),
+    signGeometry(-side, y, z, len, h, -1, 0, [0, 0, 1, 1]),
+  ]), decalMaterial);
+  g.add(decal);
+  const base = new THREE.Mesh(BOX, new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.5 }));
+  base.position.set(0, roofY + 0.05, barZ); base.scale.set(1.25, 0.07, 0.3);
+  const red = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: 0x551111, toneMapped: false }));
+  red.position.set(-0.33, roofY + 0.14, barZ); red.scale.set(0.52, 0.12, 0.26);
+  const blue = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: 0x111a55, toneMapped: false }));
+  blue.position.set(0.33, roofY + 0.14, barZ); blue.scale.set(0.52, 0.12, 0.26);
+  g.add(base, red, blue);
+  out.red = red.material;
+  out.blue = blue.material;
 }
 function mergeDecals(list) {
   const pos = [], nor = [], uv = [], idx = [];

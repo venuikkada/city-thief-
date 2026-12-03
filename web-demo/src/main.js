@@ -41,6 +41,7 @@ import { Regions } from './regions.js';
 import { Railway } from './railway.js';
 import { Places } from './places.js';
 import { Folk } from './folk.js';
+import { Fleet } from './fleet.js';
 
 // Cinematic colour grade, done inside the normal tone mapping (no extra screen pass, cheap on phones):
 // filmic curve + a little more colour and contrast + teal shadows and warm highlights.
@@ -183,6 +184,7 @@ class Game {
     this.rewards = new Rewards(this);
     this.interact = new Interact(this);
     this.folk = new Folk(this);             // v12: personalities, routines, reactions, panic spreading, stuck rule
+    this.fleet = new Fleet(this);           // v12: helicopters, planes, boats, tractors, bikes in fixed places + the ferry
     this.interiors = new Interiors(this);   // walk into any shop or office tower
     this.cylinders = new Cylinders(this); this.cylinders.placeCity();   // red gas cylinders that blow up (v9.5)
     this.bombs = new Bombs(this);                                       // sutli bombs
@@ -322,7 +324,7 @@ class Game {
     for (const c of [...this.cars]) {
       if (c.playerControlled || c.missionCar || c.roadblock) continue;
       const d = dist(c.x, c.z, P.x, P.z);
-      if (c.parked || c.wrecked) { if (d > 230) this.removeCar(c); continue; }
+      if (c.parked || c.wrecked) { if (d > 230 && !c.fleet) this.removeCar(c); continue; }   // (v12: the fleet looks after its own)
       if (c.isPolice && c.pursuing) continue;
       if (d < 115) continue;
       const spot = this.freeSpots(25, 100, true)[0];
@@ -392,7 +394,9 @@ class Game {
     let spots = near ? this.freeSpots(40, 90, true) : [];   // near: the first car of a police response
     if (!spots.length) spots = this.freeSpots(toChase ? 70 : 45, toChase ? 160 : 170, true);
     if (!spots.length) return null;
-    const p = new PoliceCar(this);
+    // v12: some patrols are police jeeps (more of them out on the highway and in the hill towns)
+    const n0 = this.network.nodes[spots[0]], outside = n0 && (Math.abs(n0.x) > 249 || n0.z > 249 || n0.z < -272);
+    const p = new PoliceCar(this, Math.random() < (outside ? 0.5 : 0.25) ? 'policejeep' : 'police');
     p.init(spots[0]);
     this.cars.push(p); this.policeCars.push(p);
     if (this.dispatch && this.dispatch.chasing) p.beginPursuit();   // not while the police are still on the way / in the breather
@@ -407,6 +411,7 @@ class Game {
 
   spawnParkedCar(type, color, x, z, yaw) {
     const c = new Car(this, type, color);
+    c.riderOff();   // v12: a parked two-wheeler has nobody on it
     c.x = x; c.z = z; c.yaw = yaw; c.parked = true; c.speed = 0; c.y = this.world.groundAt(x, z);
     c.syncMesh();
     this.cars.push(c);
@@ -1242,6 +1247,7 @@ class Game {
     if (input.camPressed && P.inCar) this.carCamFar = !this.carCamFar;
 
     this.simulate(dt);
+    this.fleet.update(dt);       // v12: parked fleet + the ferry (before the platforms: the ferry deck moves first)
     this.platforms.update(dt);   // v11: moving platforms first - Vikram rides along on them
     if (P.inCar) this.driving.update(dt, input);
     P.update(dt, input, this.camera3p.yaw);

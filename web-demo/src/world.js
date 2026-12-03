@@ -976,7 +976,7 @@ export class World {
       }
       return false;
     });
-    if (!vehicle && obj !== this.noDry) this.keepDry(obj, y);   // v12: no walking into the sea / the lake
+    if (!vehicle && obj !== this.noDry && !obj.plat) this.keepDry(obj, y);   // v12: no walking into the sea / the lake (not on a deck: ferry, barge)
     const base = obj.x < NAVAPUR.x0 || obj.x > NAVAPUR.x1 || obj.z < NAVAPUR.z0 || obj.z > NAVAPUR.z1 ? this.groundAt(obj.x, obj.z, y) : 0;
     if (y > base + 1.4) return;   // above lamp posts and trees
     this.near('c', obj.x - r, obj.z - r, obj.x + r, obj.z + r, (c) => {

@@ -418,7 +418,7 @@ export class GameAudio {
   // down under gunshots and Vikram's voice, and is muffled inside shops).
   heli(level) {
     if (!this.enabled) return;
-    const k = Math.max(0, Math.min(1, level)), v = k * k * k, t = this.ctx.currentTime;
+    const k = Math.max(0, Math.min(1, Math.max(level, this.myHeli || 0))), v = k * k * k, t = this.ctx.currentTime;   // v12: + his own helicopter
     if (Math.abs((this.heliV ?? -1) - v) < 0.003) return;   // only when it really changes (it is called every frame)
     this.heliV = v;
     const h = this.loops.heli;

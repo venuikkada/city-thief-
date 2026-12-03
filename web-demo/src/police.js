@@ -483,8 +483,8 @@ class Raid {
 // are going, rams your car, and drops officers off when you are on foot.
 // ---------------------------------------------------------------------------
 export class PoliceCar extends Car {
-  constructor(game) {
-    super(game, 'police', 0xffffff);
+  constructor(game, type = 'police') {
+    super(game, type, 0xffffff);   // v12: or a police jeep
     this.isPolice = true;
     this.state = 'patrol';
     this.patrolSpeed = 9;

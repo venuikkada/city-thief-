@@ -1097,12 +1097,12 @@ export class ThirdPersonCamera {
         let behind = back ? car.yaw + Math.PI : car.yaw;
         if (!back && sp > 4) behind += angleDiff(car.yaw, Math.atan2(D.vx, D.vz)) * 0.6 - D.steer * 0.35;   // look into the turn
         this.yaw += angleDiff(this.yaw, behind) * Math.min(1, dt * 3.2);
-        this.pitch = lerp(this.pitch, 11 * DEG, dt * 2);
+        this.pitch = lerp(this.pitch, (car.flies ? 15 : 11) * DEG, dt * 2);
       }
-      // Big vehicles (bus, truck) get the camera further back and higher.
+      // Big vehicles (bus, truck) get the camera further back and higher. (v12: aircraft a bit more)
       const big = Math.max(0, car.halfL - 2.3);
-      px = car.x; py = (car.y || 0) + 1.7 + big * 0.45; pz = car.z;   // v12: (car.y) roads up in the hills
-      wantDist = (g.carCamFar ? 9.5 : 6.4) + big * 1.6 + Math.min(3, sp * 0.08);
+      px = car.x; py = (car.y || 0) + 1.7 + big * 0.45 + (car.flies ? 1.2 : 0); pz = car.z;   // v12: (car.y) roads up in the hills
+      wantDist = (g.carCamFar ? 9.5 : 6.4) + big * 1.6 + Math.min(3, sp * 0.08) + (car.flies ? 4.5 : 0);
       wantShoulder = 0;
       this.fovKick = moveTowards(this.fovKick, D.boosting ? 12 : 0, 30 * dt);
       fovBase = 62 + Math.min(14, sp * 0.45) + this.fovKick;

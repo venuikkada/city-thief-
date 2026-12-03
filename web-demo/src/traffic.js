@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { LINES, HALF_ROAD, LANE_OFF, STOP_BACK, FOOT_W, FOOT_TOP, ROAD_TOP, ROAD_W } from './world.js';
 import { clamp, lerp, moveTowards, rotateTowards, yawOf, dist, DEG, pick, angleDiff } from './util.js';
-import { makeVehicle, makeBeams, VEHICLE_SIZE, TRAFFIC_TYPES, CAR_COLORS } from './vehicles.js';
+import { makeVehicle, makeBeams, VEHICLE_SIZE, TRAFFIC_TYPES, CAR_COLORS, FLOATS, FLIES, TWO_WHEEL } from './vehicles.js';
 
 // Head-light height (beam start) and cruising speed per vehicle type.
-const LIGHT_Y = { auto: 0.95, truck: 1.0, bus: 0.95, van: 0.75, ambulance: 0.75, suv: 0.78, police: 0.78, sports: 0.55 };
-const CRUISE = { auto: 8.5, truck: 8, bus: 8, van: 10, ambulance: 12, sports: 12.5, taxi: 10.5 };
+const LIGHT_Y = { auto: 0.95, truck: 1.0, bus: 0.95, van: 0.75, ambulance: 0.75, suv: 0.78, police: 0.78, sports: 0.55, bike: 0.93, scooter: 1.1, policejeep: 0.92, firetruck: 1.05, plane: 2.1 };
+const CRUISE = { auto: 8.5, truck: 8, bus: 8, van: 10, ambulance: 12, sports: 12.5, taxi: 10.5, bike: 12, scooter: 9.5, firetruck: 9, tractor: 6 };
 import { randomPersonRig } from './characters.js';
 import { TOWNS, inNavapur } from './geo.js';
 import { holdAndPush } from './ambient.js';
@@ -366,7 +366,8 @@ export class Car {
     this.rLat = this.halfW;
     this.vehicle = makeVehicle(type, colorHex, game.shadows);
     this.mesh = this.vehicle.group;
-    if (type !== 'boat') {
+    this.floats = FLOATS.has(type); this.flies = FLIES.has(type); this.twoWheel = TWO_WHEEL.has(type);   // v12
+    if (!this.floats && type !== 'heli') {
       this.beam = makeBeams(this.halfL, this.halfW, LIGHT_Y[type] || 0.66);
       this.beam.visible = !!(game.atmo && game.atmo.isNight);
       this.mesh.add(this.beam);
@@ -459,9 +460,16 @@ export class Car {
       // v10.9: HIS car burns longer (6 s): time to hear Vikram's warning and jump out.
       this.burnT = this.playerControlled ? 6 : this.fastBurn ? 0.7 : 3.2;
       if (this.isPolice) this.state = 'patrol';
+      this.riderOff();   // v12: the rider of a two-wheeler jumps off
       if (this.onWrecked) this.onWrecked();
     }
     if (this.wrecked && this.health < -70 && this.burnT > 0.3 && !this.playerControlled) this.burnT = 0.3;   // shot a lot more: it blows now
+  }
+
+  // v12: an AI two-wheeler shows its rider; a parked / stolen / wrecked one does not.
+  riderOff() {
+    const b = this.vehicle && this.vehicle.body, e = b && b.userData.emptyGeo;
+    if (e && b.geometry !== e) b.geometry = e;
   }
 
   explode() {

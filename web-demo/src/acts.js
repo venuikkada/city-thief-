@@ -904,7 +904,7 @@ function restoreStep(def, n) {
       } else g.player.giveWeapon('smg', 150);
       for (const pr of A.prep || []) if (pr.t === 'gear') giveGear(g, pr.give);
       // v11.5: the act started in a car (RETRY ACT 2/3): the same kind of car is waiting, and you are in it
-      if (cp && cp.act === n && cp.inCar && cp.carType && !['bus', 'boat'].includes(cp.carType) && !(at && at[3])) {
+      if (cp && cp.act === n && cp.inCar && cp.carType && !['bus', 'boat', 'fishboat', 'heli', 'plane'].includes(cp.carType) && !(at && at[3])) {
         try {
           const q = free(g, p.x + 3, p.z), c = g.spawnParkedCar(cp.carType, cp.carColor ?? 0x1d1e22, q.x, q.z, cp.yaw || 0);
           c.missionCar = true; m.track(c);

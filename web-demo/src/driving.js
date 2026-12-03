@@ -14,6 +14,7 @@ import { AmbientPerson } from './ambient.js';
 import { CharacterRig } from './characters.js';
 import { dist, clamp, moveTowards, pushOutOfBox } from './util.js';
 import { howLine } from './i18n.js';
+import { FOOT_TOP } from './world.js';
 
 // v11.6: open vehicles show who rides in them - Vikram at the handlebar / wheel, a companion on the back seat
 // (closed cars keep them out of sight behind the doors). Offsets in the vehicle's own space: x right, y up, z forward.
@@ -22,6 +23,9 @@ const SEATS = {
   tractor: { d: [0, 1.07, -0.56] },
   camelcart: { d: [0, 0.57, -0.35], p: [0, 0.57, -1.95] },
   boat: { d: [0.28, 0.95, -0.3], p: [-0.28, 0.95, -0.3] },
+  bike: { d: [0, 0.46, -0.3], p: [0, 0.5, -0.72] },      // v12: two-wheelers (a pillion rider behind)
+  scooter: { d: [0, 0.4, -0.3], p: [0, 0.44, -0.68] },
+  fishboat: { d: [0, 1.2, -3.2], p: [0.5, 0.82, 0.4] },
 };
 export const seatOf = (car) => (car ? SEATS[car.type] || null : null);
 
@@ -41,6 +45,13 @@ const SPEC = {
   govcar: { accel: 7.5, top: 30, grip: 8.5, wheelBase: 2.6, mass: 1.1, lat: 14 },     // v11
   tractor: { accel: 4.5, top: 16, grip: 8.5, wheelBase: 2.1, mass: 2.4, lat: 10 },    // v11: slow, heavy, hard to stop
   camelcart: { accel: 2.6, top: 9, grip: 7, wheelBase: 2.6, mass: 1.4, lat: 8 },      // v11: a camel does not hurry
+  bike: { accel: 12, top: 40, grip: 9.5, wheelBase: 1.4, mass: 0.35, lat: 17 },       // v12: quick and nimble
+  scooter: { accel: 7, top: 24, grip: 9, wheelBase: 1.3, mass: 0.3, lat: 15 },
+  policejeep: { accel: 9.5, top: 36, grip: 9, wheelBase: 2.5, mass: 1.4, lat: 15 },
+  firetruck: { accel: 5.5, top: 27, grip: 7.5, wheelBase: 4.6, mass: 3.4, lat: 11 },
+  fishboat: { accel: 4.5, top: 13, grip: 2.2, wheelBase: 4, mass: 2, lat: 7 },
+  heli: { accel: 7, top: 42, grip: 3, wheelBase: 3, mass: 1.6, lat: 10 },             // (flying: see fly())
+  plane: { accel: 6.5, top: 62, grip: 3, wheelBase: 3, mass: 1.4, lat: 10 },
 };
 const GRAVITY = 18;
 
@@ -77,6 +88,8 @@ export class Driving {
     const parked = car.parked;
     car.playerControlled = true;
     car.parked = false;
+    if (car.riderOff) car.riderOff();   // v12: the AI rider of a two-wheeler is gone (he runs)
+    this.spin = car.spinLeft || 0; this.turnRate = 0; this.pitch = 0; this.mayday = false; this.lastVF = 0; this.lean = 0;   // v12 flying
     car.pursuing = false; car.hold = false; car.direct = null; car.upcoming = [];
     if (car.setLights) car.setLights(false, false);
     this.vx = Math.sin(car.yaw) * car.speed; this.vz = Math.cos(car.yaw) * car.speed; this.vy = 0;
@@ -108,7 +121,9 @@ export class Driving {
 
   exit(force = false) {
     const g = this.game, P = g.player, car = this.car;
+    if (car && car.flies && this.air && !force && g.time - (this.landTold || -9) > 2) { this.landTold = g.time; g.hud.toast('Land first - then get out (hold DOWN)', 2.5); }
     if (!car || (this.air && !force)) return;
+    if (car.flies) { car.spinLeft = this.spin || 0; g.audio.myHeli = 0; g.audio.heli(0); this.mayday = false; }   // v12
     this.carry = null;
     const v = this.speed || 0;   // BAIL OUT at speed (v9.5): he tumbles out, the car rolls on and crashes
     this.bankDrift();
@@ -268,6 +283,7 @@ export class Driving {
     const car = this.car, g = this.game, W = g.world;
     if (!car) return;
     if (this.pas) { if (this.pas.car !== car || g.time - this.pas.t > 0.6) this.dropPassenger(); else this.pas.rig.update(dt, 0); }
+    if (car.flies) { this.fly(dt, input); return; }   // v12: helicopter / plane
     const s = this.spec;
     const dead = car.wrecked;
     // v11: riding on top of something (the flyover truck): no driving physics, the car goes where it goes.
@@ -363,10 +379,14 @@ export class Driving {
     this.scoring(dt, vF, vL);
     car.syncMesh();
     // Body: pitch with the jump, roll in turns and slides.
-    const slope = this.air || car.type === 'boat' ? 0 : this.slopePitch(car);
+    const slope = this.air || car.floats ? 0 : this.slopePitch(car);
     car.mesh.rotation.x = this.air ? -Math.atan2(this.vy, Math.max(4, Math.abs(vF))) * 0.6 : car.mesh.rotation.x + (slope - car.mesh.rotation.x) * Math.min(1, dt * 9);
     if (slope && !this.air) { const k = 9.8 * Math.sin(-slope) * 0.55 * dt; this.vx -= nfx * k; this.vz -= nfz * k; }   // v12: hills pull a little
     car.mesh.rotation.z = -vL * 0.012 + yawRate * Math.abs(vF) * 0.0025;
+    if (car.twoWheel) {   // v12: a bike leans into the turn
+      this.lean = moveTowards(this.lean || 0, clamp(yawRate * Math.abs(vF) * 0.04, -0.5, 0.5), 2.6 * dt);
+      car.mesh.rotation.z = this.lean;
+    }
 
     // Nitro flames, sparks from burst tyres.
     if (this.boosting || car.spiked) {
@@ -398,8 +418,9 @@ export class Driving {
   vertical(dt, vF) {
     const g = this.game, W = g.world, car = this.car;
     const flood = g.atmo && g.atmo.floodLevel != null ? g.atmo.floodLevel : null;
-    if (car.type === 'boat') {
+    if (car.floats) {
       const water = flood ?? W.waterAt(car.x, car.z), ground = W.groundAt(car.x, car.z, car.y);   // v12: the sea or the lake
+      this.groundY = water;
       if (water > ground + 0.3) car.y = water - 0.2 + Math.sin(g.time * 2.3) * 0.05;
       else { car.y = ground; this.vx *= 0.9; this.vz *= 0.9; }   // run aground
       if (Math.abs(vF) > 3) { this.sprayT = (this.sprayT || 0) - dt; if (this.sprayT <= 0) { this.sprayT = 0.06; g.fx.wake(car.x - Math.sin(car.yaw) * car.halfL, water, car.z - Math.cos(car.yaw) * car.halfL); } }
@@ -410,6 +431,7 @@ export class Driving {
     }
     const rampH = W.rampAt(car.x, car.z);
     const ground = Math.max(W.groundAt(car.x, car.z, car.y), rampH);
+    this.groundY = ground;   // v12: (bumps with cars and people use the height above THIS ground: the hill towns are 46 m up)
     if (this.air) {
       this.vy -= GRAVITY * dt; car.y += this.vy * dt; this.airT += dt;
       if (car.y <= ground) {
@@ -444,6 +466,187 @@ export class Driving {
       }, 700);
     }
     if (car.sinking) car.y = Math.max(car.sinkTo ?? -1.6, car.y - dt * 0.6);
+  }
+
+  // ---------- v12 FLYING: the helicopter and the small plane ----------
+  // Phone buttons: GAS = forward (plane: more throttle), BRAKE = back / slow down, LEFT / RIGHT = turn,
+  // UP (the DRIFT button, Space) = climb, DOWN (the BOOST button, Shift) = go down.
+  // No button = it holds its height and levels out by itself (steady on a phone).
+  // A hard hit (a wall at speed, the ground too fast) = MAYDAY: it falls; on the ground it blows up and
+  // Vikram is thrown clear (hurt). Into the sea: it sinks and he swims to the shore.
+  flyFloor(x, z, y) {   // what is under it: the land, a bridge deck, the water or a roof
+    const W = this.game.world;
+    let f = Math.max(W.groundAt(x, z, y + 0.5), W.waterAt(x, z));
+    W.near('b', x, z, x, z, (b) => {
+      if (b.off || x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) return false;
+      const t = (b.y0 || 0) + FOOT_TOP + b.h;
+      if (t <= y + 0.8 && t > f) f = t;
+      return false;
+    });
+    return f;
+  }
+
+  fly(dt, input) {
+    const car = this.car, g = this.game, W = g.world, V = car.vehicle, heli = car.type === 'heli';
+    if (!this.mayday) this.damageWatch();
+    let gas = input.gas ? 1 : 0, back = input.brake ? 1 : 0, turn = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    if (!turn) turn = clamp(input.move.x, -1, 1);
+    if (!gas && !back) { if (input.move.y > 0.3) gas = Math.min(1, input.move.y); if (input.move.y < -0.3) back = Math.min(1, -input.move.y); }
+    let up = input.handbrake ? 1 : 0, down = input.boost ? 1 : 0;
+    const lost = this.mayday || car.wrecked || car.sinking;
+    if (lost || g.raceHold) gas = back = turn = up = down = 0;
+    const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw), rx = -fz, rz = fx;
+    let vF = this.vx * fx + this.vz * fz, vL = this.vx * rx + this.vz * rz;
+    const floor = this.flyFloor(car.x, car.z, car.y), h = car.y - floor;
+    let pitchVis = 0, bankVis = 0;
+    if (heli) {
+      this.spin = moveTowards(this.spin || 0, lost && h < 0.1 ? 0 : 1, dt / 2.6);   // the rotor takes ~2.5 s to spin up
+      const lift = this.spin > 0.85 && !lost;
+      if (!lift && this.spin < 0.85 && (gas || up) && g.time - (this.spoolTold || -9) > 3) { this.spoolTold = g.time; g.hud.toast('Rotor spinning up...', 1.6); }
+      let want = (up - down) * 9;
+      if (lift && !down && h < 4 && (gas || back || up)) want = Math.max(want, 4.5);   // GAS on the pad lifts it off; it keeps clear of the ground
+      if (down && h < 8) want = Math.max(want, -(1.5 + h * 0.7));   // landing: it slows down near the ground (a soft touch-down)
+      if (lift) this.vy = moveTowards(this.vy, want, 14 * dt);
+      else this.vy -= 18 * dt;
+      if (car.y > 330 && this.vy > 0) this.vy = 0;   // as high as it goes
+      if (h > 0.3 && lift) {
+        vF = moveTowards(vF, gas ? 42 * gas : back ? -12 * back : 0, (gas || back ? 7 : 3.5) * dt);
+        this.turnRate = moveTowards(this.turnRate || 0, turn * 1.25, 3.2 * dt);
+      } else {
+        vF = moveTowards(vF, 0, 12 * dt);
+        this.turnRate = moveTowards(this.turnRate || 0, lift ? turn * 0.7 : 0, 3.2 * dt);
+      }
+      if (lost && h > 0.3) this.turnRate = 2.6;   // MAYDAY: it spins as it falls
+      vL *= Math.exp(-2.4 * dt);
+      const acc = (vF - (this.lastVF ?? vF)) / Math.max(dt, 1e-3);
+      pitchVis = clamp((vF / 42) * 0.16 + acc * 0.02, -0.22, 0.3);
+      bankVis = clamp(this.turnRate * 0.22 * Math.min(1, Math.abs(vF) / 10) + vL * 0.02, -0.4, 0.4);
+      V.rotor.rotation.y += this.spin * 40 * dt; V.tailRotor.rotation.x += this.spin * 70 * dt;
+      V.rotor.userData.disc.material.opacity = Math.max(0, this.spin - 0.5) * 0.3;
+      g.audio.myHeli = this.spin * 0.8; g.audio.heli(0);
+      g.audio.engineLevel(0, 0);   // (the rotor is the sound)
+    } else {
+      // Plane: on the ground it rolls and steers; from ~100 km/h UP lifts the nose (by ~130 km/h it lifts by itself).
+      const air = h > 0.3;
+      if (!air) {
+        if (gas) vF = Math.min(52, vF + 6.5 * gas * dt);
+        else if (back) vF = Math.max(0, vF - 9 * back * dt);
+        else vF = Math.max(0, vF - 1.2 * dt);
+        if (lost) vF = Math.max(0, vF - 10 * dt);
+        this.turnRate = turn * clamp(vF / 6, 0, 1) * (vF > 20 ? 0.25 : 0.7);
+        this.pitch = moveTowards(this.pitch || 0, (up && vF > 28) || vF > 36 ? 0.16 : 0, 0.5 * dt);
+      } else {
+        if (gas) vF = Math.min(62, vF + 5 * gas * dt);
+        else if (back) vF = Math.max(15, vF - 5 * back * dt);
+        this.pitch = moveTowards(this.pitch || 0, up ? 0.38 : down ? -0.42 : 0, 0.7 * dt);
+        vF = clamp(vF - 9.8 * Math.sin(this.pitch) * 0.45 * dt, 0, 75);   // climbing costs speed, diving adds it
+        this.turnRate = moveTowards(this.turnRate || 0, turn * 0.55, 1.6 * dt);
+        if (lost) { this.pitch = moveTowards(this.pitch, -0.6, 0.8 * dt); this.turnRate = 0.9; }
+      }
+      const stall = air && vF < 24;
+      this.vy = vF * Math.sin(this.pitch || 0) - (stall ? (24 - vF) * 0.9 : 0);
+      if (car.y > 330 && this.vy > 0) this.vy = 0;
+      if (stall && !lost) {
+        this.pitch = moveTowards(this.pitch, -0.25, 0.5 * dt); this.stallT = (this.stallT || 0) + dt;
+        if (this.stallT > 0.4 && g.time - (this.stallTold || -9) > 5) { this.stallTold = g.time; g.hud.showBig('STALL - SPEED UP!', '#ffb020', 1.4); }
+      } else this.stallT = 0;
+      vL *= Math.exp(-3 * dt);
+      pitchVis = -(this.pitch || 0);
+      bankVis = air ? clamp(this.turnRate * 0.9, -0.55, 0.55) : 0;
+      V.prop.rotation.z += (6 + vF * 1.5 + (gas ? 25 : 0)) * dt;
+      g.audio.engineLevel(clamp(vF / 55, 0, 1), gas ? 1 : 0.4);
+      if (air && !lost && vF > 20) {   // PULL UP: the ground ahead comes up fast
+        const ax = car.x + fx * vF * 2.5, az = car.z + fz * vF * 2.5;
+        if (this.flyFloor(ax, az, car.y) > car.y - 6 && g.time - (this.pullT || -9) > 3) { this.pullT = g.time; g.hud.showBig('PULL UP!', '#ff4438', 1.2); g.audio.warnBeep(2, 0.8); }
+      }
+    }
+    this.lastVF = vF;
+    car.yaw -= (this.turnRate || 0) * dt;
+    const nfx = Math.sin(car.yaw), nfz = Math.cos(car.yaw);
+    this.vx = nfx * vF - nfz * vL; this.vz = nfz * vF + nfx * vL;
+    const stick = !heli && h <= 0.3 && vF < 30;   // a plane rolling on the ground follows the ground
+    car.x += this.vx * dt; car.z += this.vz * dt; car.y += this.vy * dt;
+    car.speed = Math.abs(vF);
+    const f2 = this.flyFloor(car.x, car.z, car.y);
+    this.groundY = f2;
+    if (stick && !car.sinking) { car.y = f2; this.vy = 0; }
+    if (car.y - f2 < 1.2) this.collide(dt); else this.flyCollide();
+    if (car.y <= f2 && !car.sinking) {   // touching down
+      const impact = -this.vy, water = W.isDeepWater(car.x, car.z, car.y + 0.5) && W.waterAt(car.x, car.z) >= f2 - 0.05;
+      car.y = f2;
+      if (!car.sinking) {
+        const hard = lost || impact > (heli ? 7 : 6.5) || (heli && Math.abs(vF) > 14) || (!heli && (Math.abs(car.mesh.rotation.z) > 0.38 || vF > 50 || (this.pitch || 0) < -0.15));
+        if (water) this.ditch();
+        else if (hard) { this.crashAircraft(); return; }
+        else { if (impact > 3) { g.audio.thump(0.6, 70, 0.3); g.camera3p.shake(0.3); } this.vy = 0; if (!heli) this.pitch = Math.max(0, Math.min(this.pitch || 0, 0.16)); }
+      }
+    }
+    if (!this.car) return;
+    if (car.sinking) car.y = Math.max(car.sinkTo ?? -2.5, car.y - dt * 0.8);
+    this.air = car.y - this.flyFloor(car.x, car.z, car.y) > 0.25 || this.mayday;
+    car.syncMesh();
+    car.mesh.rotation.x += (pitchVis - car.mesh.rotation.x) * Math.min(1, dt * 5);
+    car.mesh.rotation.z += (bankVis - car.mesh.rotation.z) * Math.min(1, dt * 5);
+    if (input.horn) g.audio.horn(1, true);
+  }
+
+  // Up in the air: only walls taller than it is high. At speed = MAYDAY, slowly = it bounces off.
+  flyCollide() {
+    const g = this.game, car = this.car, W = g.world, fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
+    let px = 0, pz = 0;
+    for (const [k, r] of [[0, car.type === 'heli' ? 1.4 : 1.2], [0.8, 0.6], [-0.8, 0.6]]) {
+      const q = { x: car.x + fx * car.halfL * k, z: car.z + fz * car.halfL * k }, bx = q.x, bz = q.z;
+      W.resolveCircle(q, r, car.y + 0.4, true);
+      if (Math.abs(q.x - bx) + Math.abs(q.z - bz) > Math.abs(px) + Math.abs(pz)) { px = q.x - bx; pz = q.z - bz; }
+    }
+    if (Math.abs(px) + Math.abs(pz) < 0.001) return;
+    car.x += px; car.z += pz;
+    const sp = this.speed;
+    if (sp > 12 && !this.mayday) {
+      this.mayday = true; this.vx *= -0.2; this.vz *= -0.2;
+      g.audio.crash(1); g.camera3p.shake(1); g.fx.explosion(car.x, car.y + 1.5, car.z, 0.5);
+      g.hud.showBig('MAYDAY!', '#ff4438', 1.8); g.slowmo(0.8, 0.4);
+    } else { this.vx *= -0.3; this.vz *= -0.3; if (sp > 3) { g.audio.crash(0.5); g.camera3p.shake(0.4); } }
+  }
+
+  // A crash: Vikram is thrown clear (badly hurt, but alive), the wreck blows up.
+  crashAircraft() {
+    const g = this.game, car = this.car, P = g.player, W = g.world;
+    if (!car || car.exploded) return;
+    const yaw = car.yaw, x = car.x, z = car.z;
+    this.mayday = false;
+    this.exit(true);
+    let spot = null;
+    for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI, 0, Math.PI * 0.75, -Math.PI * 0.75]) {
+      const t = { x: x + Math.sin(yaw + a) * 10.5, z: z + Math.cos(yaw + a) * 10.5 };
+      W.resolveCircle(t, 0.5);
+      if (!W.isDeepWater(t.x, t.z, 999)) { spot = t; break; }
+    }
+    if (spot) { P.x = spot.x; P.z = spot.z; P.y = W.groundAt(P.x, P.z); }
+    P.vx = P.vz = 0; P.vy = 0; P.speed = 0; P.rollT = 0.9; P.rollDir = 1;
+    P.takeDamage(Math.max(0, Math.min(45, P.health - 12)), x, z);
+    car.health = 0; car.wrecked = true;
+    car.explode();
+    car.spinLeft = 0;
+    g.hud.showBig('CRASHED!', '#ff4438', 2.2);
+    g.slowmo(1.2, 0.3); g.camera3p.shake(1);
+  }
+
+  // Into the sea (or the lake): it sinks, he swims to the shore.
+  ditch() {
+    const g = this.game, car = this.car, W = g.world;
+    if (!car || car.sinking) return;
+    const water = W.waterAt(car.x, car.z);
+    car.sinking = true; car.sinkTo = water - 2.6; car.spinLeft = 0;
+    this.mayday = false; this.vy = 0; this.vx *= 0.2; this.vz *= 0.2;
+    g.hud.showBig('SPLASH!', '#6fd3ff', 2);
+    g.fx.splash(car.x, water + 0.05, car.z);
+    setTimeout(() => {
+      if (this.car !== car) return;
+      this.exit(true);
+      const P = g.player, S = W.nearestShore(car.x, car.z);
+      P.x = S.x; P.z = S.z; P.y = S.y; P.vy = 0;
+    }, 900);
   }
 
   // Bonus cash for style: drifts and near misses.
@@ -484,7 +687,7 @@ export class Driving {
       for (const o of g.cars) {
         if (o === car || o.inactive) continue;
         if (Math.abs(c.x - o.x) > 6 || Math.abs(c.z - o.z) > 6) continue;
-        if (car.y > 1.6) continue;   // flying over it
+        if (car.y - (this.groundY ?? 0) > 1.6) continue;   // flying over it
         const ox = c.x, oz = c.z;
         if (pushOutOfBox(c, r, o.x, o.z, o.yaw, o.halfL, o.halfW)) {
           // Shove the other car a little and stop it.
@@ -538,7 +741,7 @@ export class Driving {
       }
     }
     // People in the way: they dive aside if they can; at speed, they get hit.
-    if (car.y > 1.4) return;
+    if (car.y - (this.groundY ?? 0) > 1.4) return;
     for (const h of g.humans()) {
       if (h.dead || h.isRavi) continue;
       if (Math.abs(h.x - car.x) > car.halfL + 12 || Math.abs(h.z - car.z) > car.halfL + 12) continue;

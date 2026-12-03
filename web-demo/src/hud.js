@@ -427,8 +427,19 @@ export class Hud {
     }
 
     // Mode: on foot / in car.
-    const mode = P.inCar ? 'car' : 'foot';
-    if (this.cache.mode !== mode) { this.cache.mode = mode; this.root.classList.toggle('car', P.inCar); this.root.classList.toggle('foot', !P.inCar); document.body.classList.toggle('in-car', P.inCar); }
+    const flying = P.inCar && g.driving.car && g.driving.car.flies, mode = P.inCar ? (flying ? 'fly' : 'car') : 'foot';
+    if (this.cache.mode !== mode) {
+      this.cache.mode = mode; this.root.classList.toggle('car', P.inCar); this.root.classList.toggle('foot', !P.inCar); document.body.classList.toggle('in-car', P.inCar);
+      // v12: flying - the DRIFT button is UP (climb), BOOST is DOWN
+      document.body.classList.toggle('flying', !!flying);
+      const hbB = document.getElementById('btn-handbrake'), bbB = document.getElementById('btn-boost');
+      const hb = hbB && hbB.querySelector('span'), bb = bbB && bbB.querySelector('span');
+      if (hb) hb.textContent = flying ? 'UP' : 'DRIFT';
+      if (bb) bb.textContent = flying ? 'DOWN' : 'BOOST';
+      if (hbB) hbB.dataset.label = flying ? 'UP' : 'BRAKE';
+      if (bbB) bbB.dataset.label = flying ? 'DOWN' : 'BOOST';
+      if (flying && !g.save.flyTold) { g.save.flyTold = 1; this.toast('FLYING: GAS = forward, UP / DOWN = height, arrows = turn. No button = it hovers.', 7); }
+    }
     this.root.classList.toggle('free', !g.mission);
 
     // Chase status: how to escape.
@@ -515,7 +526,8 @@ export class Hud {
 
     // Car.
     if (P.inCar && g.driving.car) {
-      this.set('kmh', E.speedo, `${g.driving.kmh}<span>km/h</span>`, 'innerHTML');
+      const fc = g.driving.car;   // v12: aircraft also show their height above the ground
+      this.set('kmh', E.speedo, fc.flies ? `${g.driving.kmh}<span>km/h · ${Math.max(0, Math.round(fc.y - (g.driving.groundY ?? fc.y)))} m up</span>` : `${g.driving.kmh}<span>km/h</span>`, 'innerHTML');
       const car = g.driving.car, ch = car.health;
       this.set('ch', E.carHealth.style, Math.max(0, Math.min(100, ch)).toFixed(0) + '%', 'width');
       // v10.9: the car bar turns orange when it is badly damaged and flashes red when it is about to blow.
