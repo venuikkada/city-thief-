@@ -434,6 +434,10 @@ The **Unity project stays the real game** - the demo is for feedback and promoti
   handbrake, E car, R reload, 1 / 2 or mouse wheel or Q gun slots, C crouch, Y talk, U rob (rob the till in a shop),
   I buy, O push, H hire / horn, K photo, T takedown, M map, J mission steps (free roam: free world help), Enter START MISSION at the orange M, Esc pause.
 - Run locally: `cd web-demo && python3 -m http.server 8000`, then open http://localhost:8000
+- **Release build (v13):** `node tools/build-web.mjs <out>` packs all the code (and the parts of three.js the game uses)
+  into one minified `game.js`, then `python3 tools/make-sw.py <out>` writes the offline cache list (each file has a
+  content hash, so an update downloads only the files that changed). The site, the APK and the Windows app ship `<out>`
+  (`GAME_DIR=<out>` for `build-android.sh` / `build-windows.js`). Needs `esbuild@0.24` and `three@0.160.0` (npm).
 - Quality: auto (phones = medium, 4 GB phones = low, computers = high). Force with `?low`, `?medium`, `?high`. Add `?fps` to see the frame rate.
 - Code: `web-demo/src/`; third-party asset credits: `web-demo/assets/CREDITS.txt` (people: Microsoft Rocketbox, MIT).
 - Size: about 9.8 MB to download; draw calls about 60-140 on Low quality (cheap phones).

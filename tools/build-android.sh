@@ -15,7 +15,8 @@ for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
   python3 -c "from PIL import Image; Image.open('$REPO/web-demo/assets/icons/icon-512.png').convert('RGBA').resize(($s,$s), Image.LANCZOS).save('$B/res/mipmap-$n/ic_launcher.png')"
 done
 # The game files.
-cp -r "$REPO/web-demo" "$B/assets/game"; rm -rf "$B/assets/game/download" "$B/assets/game/.htaccess"
+# v13: GAME_DIR = the release build (tools/build-web.mjs), or web-demo itself when not set.
+cp -r "${GAME_DIR:-$REPO/web-demo}" "$B/assets/game"; rm -rf "$B/assets/game/download" "$B/assets/game/.htaccess" "$B/assets/game/sw.js"
 # Code -> dex.
 if ! javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d "$B/classes" $(find "$REPO/android/src" -name '*.java') > "$B/javac.log" 2>&1; then
   grep -v "_JAVA_OPTIONS\|JAVA_TOOL_OPTIONS" "$B/javac.log"; echo "javac failed"; exit 1

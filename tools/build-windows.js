@@ -17,7 +17,9 @@ const appDir = path.join(dist, 'resources', 'app');
 fs.mkdirSync(appDir, { recursive: true });
 for (const f of ['main.js', 'package.json']) fs.copyFileSync(path.join(repo, 'desktop', f), path.join(appDir, f));
 fs.copyFileSync(path.join(repo, 'web-demo', 'assets', 'icons', 'icon-512.png'), path.join(appDir, 'icon.png'));
-fs.cpSync(path.join(repo, 'web-demo'), path.join(appDir, 'game'), { recursive: true, filter: (src) => !/[\\/]download([\\/]|$)/.test(src) && !src.endsWith('.htaccess') });
+// v13: GAME_DIR = the release build (tools/build-web.mjs), or web-demo itself when not set.
+const gameDir = process.env.GAME_DIR || path.join(repo, 'web-demo');
+fs.cpSync(gameDir, path.join(appDir, 'game'), { recursive: true, filter: (src) => !/[\\/]download([\\/]|$)/.test(src) && !src.endsWith('.htaccess') && !src.endsWith('sw.js') });
 // Icon + name inside CityThief.exe (no Windows tools needed).
 const exePath = path.join(dist, 'CityThief.exe');
 const exe = ResEdit.NtExecutable.from(fs.readFileSync(exePath), { ignoreCert: true });
