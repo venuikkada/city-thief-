@@ -99,6 +99,12 @@ export const PLACES = {
   dam: { x0: -662, x1: -516, z: 1150, top: 46 },
   waterfall: { x: -386, z: -893, top: 17, pool: 3.0 },
   fort: { x: 420, z: 1420, y: 76 },
+  // v12 safehouses: buy one, then rest there (game saved, full health) and fast travel to it from the big map.
+  // (x, z) = the middle of the house, door on the side that faces `face` (s = south / n = north).
+  safehouses: [{ id: 'navapur', name: 'NAVAPUR', x: -120, z: 266, face: 's', price: 0 },
+    { id: 'sagarpet', name: 'SAGARPET', x: -1203, z: 218, face: 's', price: 8000 },
+    { id: 'rajgarh', name: 'RAJGARH', x: 104, z: 1519, face: 's', price: 12000 },
+    { id: 'island', name: 'KAALA DWEEP', x: -405, z: -784, face: 'n', price: 20000 }],
   jetties: [{ x: -1150, z: -150, len: 40, name: 'Sagarpet Ferry Pier' }, { x: -420, z: -768, len: 34, name: 'Kaala Dweep Jetty' }, { x: 112, z: -244, len: 40, name: 'Navapur Beach Jetty' }],
 };
 

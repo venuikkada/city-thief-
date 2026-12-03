@@ -39,6 +39,7 @@ import { FreeWorld } from './freeworld.js';
 import { Streamer } from './stream.js';
 import { Regions } from './regions.js';
 import { Railway } from './railway.js';
+import { Places } from './places.js';
 
 // Cinematic colour grade, done inside the normal tone mapping (no extra screen pass, cheap on phones):
 // filmic curve + a little more colour and contrast + teal shadows and warm highlights.
@@ -57,7 +58,7 @@ import { dist, yawOf } from './util.js';
 // ---------- Settings + quality ----------
 const SETTINGS_KEY = 'cityThief.settings.v1';
 const isTouch = matchMedia('(pointer: coarse)').matches;
-const DEFAULTS = { look: 1, aim: 0.6, btn: 1, invert: false, sound: true, music: true, voice: true, diff: 1, gfx: null, assist: isTouch, drive: 'buttons', v: 5 };
+const DEFAULTS = { look: 1, aim: 0.6, btn: 1, invert: false, sound: true, music: true, voice: true, diff: 1, gfx: null, assist: isTouch, drive: 'buttons', v: 5, time: 'live' };
 function loadSettings() {
   try { return Object.assign({ ...DEFAULTS }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); }
   catch (e) { return { ...DEFAULTS }; }
@@ -65,6 +66,7 @@ function loadSettings() {
 const settings = loadSettings();
 setLang(settings.lang || 'en');   // menus, police and shop messages, Vikram's reminders (v9.3)
 if (settings.v !== 5) { settings.drive = 'buttons'; settings.music = true; settings.v = 5; }   // v5: arrow buttons for cars by default
+if (!settings.v12) { settings.time = 'live'; settings.v12 = 1; }   // v12: the day/night clock runs in free roam
 const params = new URLSearchParams(location.search);
 const mem = navigator.deviceMemory || 8;
 // v12: AUTO graphics - picked from the phone's memory, cores and graphics chip (Settings can change it).
@@ -263,6 +265,7 @@ class Game {
     this.markerMesh.visible = false;
     this.scene.add(this.markerMesh);
     this.free = new FreeWorld(this);   // v10.3: the next mission waits in the city (orange M)
+    this.places = new Places(this);    // v12: safehouses (buy, rest, fast travel)
 
     this.applySettings();
     applyLayout();
@@ -684,7 +687,7 @@ class Game {
 
   startFreeRoam() {
     this.resetCity();
-    this.atmo.set(settings.time || 'day', true);
+    this.atmo.set(settings.time || 'live', true);
     this.placePlayer(START.x, START.z, START.yaw);
     // Like PUBG: empty hands. A rifle and a red dot lie right next to him to start with.
     this.loot.starter(START.x, START.z, 'rifle', 'sight_dot');
@@ -697,9 +700,10 @@ class Game {
   // v10.3 free world: explore and do what you want; the next story mission waits in the city (orange M).
   startFreeWorld() {
     this.hud.setClock('');
+    if (this.atmo.mode !== (settings.time || 'live')) this.atmo.set(settings.time || 'live');   // v12: back to the live clock after a mission
     this.free.setOffer(nextMission());
     const o = this.free.offer;
-    this.hud.setMission(tr('FREE ROAM'), (o ? `Explore Navapur and do what you want. Your next mission is the orange M on the map: MISSION ${o.def.id} · ${o.def.title.toUpperCase()} (${o.label}). Go there when you are ready. ` : 'Explore Navapur and do what you want. ')
+    this.hud.setMission(tr('FREE ROAM'), (o ? `Go anywhere: Navapur, Sagarpet port, Rajgarh hills. Do what you want. Your next mission is the orange M on the map: MISSION ${o.def.id} · ${o.def.title.toUpperCase()} (${o.label}). Go there when you are ready. ` : 'Go anywhere: Navapur, Sagarpet port, Rajgarh hills. Do what you want. ')
       + 'Guns lie around (yellow light): walk up and PICK UP. Walk into any shop, steal cars, drive to the beach. Want a chase? Pause > CALL THE COPS.');
     this.enterPlay();
     this.voice.pause(false);
@@ -918,7 +922,7 @@ class Game {
     document.getElementById('btn-pause-explore').classList.toggle('hidden', !this.mission);   // v10.3
     document.getElementById('btn-pause-cops').classList.toggle('hidden', !!this.mission);
     document.getElementById('time-row').classList.toggle('hidden', !!this.mission);
-    for (const x of document.querySelectorAll('[data-time]')) x.classList.toggle('on', x.dataset.time === (settings.time || 'day'));
+    for (const x of document.querySelectorAll('[data-time]')) x.classList.toggle('on', x.dataset.time === (settings.time || 'live'));
     // What you are doing right now (shown beside the pause buttons).
     document.getElementById('pause-mtitle').textContent = document.getElementById('mission-title').textContent;
     document.getElementById('pause-obj').textContent = document.getElementById('objective-text').textContent;
@@ -934,7 +938,7 @@ class Game {
     this.controls.enabled = false; this.controls.releaseAll();
     document.exitPointerLock?.();
     document.getElementById('bigmap').classList.remove('hidden');
-    this.hud.drawBigMap();
+    this.hud.openBigMap();
   }
 
   closeMap() {
@@ -1056,7 +1060,8 @@ class Game {
     for (const c of this.cars) carLod(c, cp.x, cp.z);
     const fx = P.inCar && this.driving.car ? this.driving.car.x : P.x, fz = P.inCar && this.driving.car ? this.driving.car.z : P.z;
     const fy = this.world.groundAt(fx, fz);   // v12: Rajgarh is up on the hills - the sun's shadows follow
-    this.sun.position.set(fx + SUN_DIR.x * 100, fy + SUN_DIR.y * 100, fz + SUN_DIR.z * 100);
+    const SD = this.atmo ? this.atmo.sunDir : SUN_DIR;   // v12: the sun moves with the clock
+    this.sun.position.set(fx + SD.x * 100, fy + SD.y * 100, fz + SD.z * 100);
     this.sun.target.position.set(fx, fy, fz);
     this.skyDome.position.copy(this.camera.position);
     if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
@@ -1228,6 +1233,7 @@ class Game {
     if (input.stepsPressed && this.mission) this.hud.toggleSteps(undefined, 0, true);   // J: all mission steps (v10.1)
     else if (input.stepsPressed) this.hud.showHow(howGuide('free'), 10);                 // free roam: how the free world works
     this.free.update(dt, input);   // v10.3: the next mission waits in the city (orange M)
+    this.places.update(dt, input);  // v12: safehouses
     if (this.mode !== 'play') return;   // it started a mission (a flashback = cutscene mode)
     if (input.mapPressed) { this.openMap(); return; }
     if (input.camPressed && P.inCar) this.carCamFar = !this.carCamFar;

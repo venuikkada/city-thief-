@@ -586,7 +586,7 @@ export class Player {
     return { kind: 'climb', b: R, R, top: this.roofTop(R), yaw: a, score: best.d };
   }
   // Where his feet go on top of a box: the roof slab, a deco building's crown, a tower's roof, a crate's top.
-  roofTop(b) { return b.roofY ?? FOOT_TOP + b.h + 0.05; }
+  roofTop(b) { return b.roofY ?? (b.y0 || 0) + FOOT_TOP + b.h + 0.05; }   // v12: (y0) towns up on the hills
   // The box at (x, z): the tallest one there (big boxes like the sea are not walls to climb).
   // activeOnly: only boxes that block right now (an opened shop's thin walls, not its door gap or its
   // furniture). Otherwise an opened shop counts as its whole box (switched off while open): the full roof.
@@ -604,7 +604,7 @@ export class Player {
   // The platform on a box's top (made when needed, so any roof, wall or crate can be stood on). A mission's
   // own roof platform on that building is used when there is one.
   roofOf(b) {
-    const PL = this.game.platforms, top = this.roofTop(b), low = FOOT_TOP + b.h + 0.05, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    const PL = this.game.platforms, top = this.roofTop(b), low = (b.y0 || 0) + FOOT_TOP + b.h + 0.05, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
     return PL.list.find((q) => !q.move && (Math.abs(q.top - top) < 0.35 || Math.abs(q.top - low) < 0.35) && cx >= q.x0 && cx <= q.x1 && cz >= q.z0 && cz <= q.z1)
       || PL.add({ x: cx, z: cz, w: b.x1 - b.x0, d: b.z1 - b.z0, top, thick: 1.5, solid: false, tag: 'roof', free: true });
   }
@@ -1101,7 +1101,7 @@ export class ThirdPersonCamera {
       }
       // Big vehicles (bus, truck) get the camera further back and higher.
       const big = Math.max(0, car.halfL - 2.3);
-      px = car.x; py = 1.7 + big * 0.45; pz = car.z;
+      px = car.x; py = (car.y || 0) + 1.7 + big * 0.45; pz = car.z;   // v12: (car.y) roads up in the hills
       wantDist = (g.carCamFar ? 9.5 : 6.4) + big * 1.6 + Math.min(3, sp * 0.08);
       wantShoulder = 0;
       this.fovKick = moveTowards(this.fovKick, D.boosting ? 12 : 0, 30 * dt);
@@ -1143,6 +1143,12 @@ export class ThirdPersonCamera {
     let shx = 0, shy = 0;
     if (this.shakeT > 0) { this.shakeT -= dt; shx = (Math.random() - 0.5) * this.shakeT * 0.6; shy = (Math.random() - 0.5) * this.shakeT * 0.6; }
     this.cam.position.set(sx - dx * this.dist + shx, py - dy * this.dist + shy, sz - dz * this.dist);
+    // v12: outside Navapur the land goes up and down - keep the camera above the ground.
+    const cpos = this.cam.position;
+    if (cpos.x < -249 || cpos.x > 249 || cpos.z < -272 || cpos.z > 249) {
+      const gy = W.groundAt(cpos.x, cpos.z, py) + 0.45;
+      if (cpos.y < gy) cpos.y = gy;
+    }
     this.cam.lookAt(this.cam.position.x + dx, this.cam.position.y + dy, this.cam.position.z + dz);
 
     if (Math.abs(this.cam.fov - fovBase) > 0.02) {

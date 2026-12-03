@@ -6,15 +6,28 @@ import { CAR_GLOW } from './vehicles.js';
 import { CITY } from './world.js';
 
 const MODES = {
-  day: { night: 0, storm: 0, rain: 0, lights: 1 },
-  night: { night: 1, storm: 0, rain: 0, lights: 1 },
-  storm: { night: 1, storm: 1, rain: 1, lights: 1 },
-  blackout: { night: 1, storm: 0, rain: 0, lights: 0 },
+  day: { night: 0, storm: 0, rain: 0, lights: 1, fogW: 0, noon: 0 },
+  night: { night: 1, storm: 0, rain: 0, lights: 1, fogW: 0, noon: 0 },
+  storm: { night: 1, storm: 1, rain: 1, lights: 1, fogW: 0, noon: 0 },
+  blackout: { night: 1, storm: 0, rain: 0, lights: 0, fogW: 0, noon: 0 },
 };
+// v12 LIVE time (free roam): the clock runs - 1 game day = 24 real minutes - and the weather changes by itself.
+const DAY_RATE = 24 / (24 * 60);   // game hours per real second
+const WEATHER = {
+  clear: { rain: 0, storm: 0, fogW: 0 },
+  rain: { rain: 1, storm: 0, fogW: 0.2 },
+  storm: { rain: 1, storm: 1, fogW: 0.3 },
+  fog: { rain: 0, storm: 0, fogW: 1 },
+};
+const WEATHER_MSG = { clear: 'The sky is clearing up', rain: 'It is starting to rain', storm: 'Monsoon storm! Thunder and heavy rain', fog: 'Thick fog is rolling in' };
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const MOON = new THREE.Vector3(0.35, 0.55, 0.76).normalize();
 const C = (h) => new THREE.Color(h);
 const DAY = { fog: C(0xe3b48c), sun: C(0xffd2a1), hemiSky: C(0xffe4c4), hemiGround: C(0x4a4036) };
 const NIGHT = { fog: C(0x0b1222), sun: C(0x9fb4ff), hemiSky: C(0x6a80b0), hemiGround: C(0x372f24) };   // v10.4: people no longer black shapes at night
 const STORM = { fog: C(0x1b2129) };
+const NOON = { fog: C(0xc9d2d6), sun: C(0xfff3e2), hemiSky: C(0xe8eef3), horizon: C(0xdbe3e6), zenith: C(0x3b78c4), sunColor: C(0xfff4e0), ground: C(0xc4b9a8) };
+const FOG_DAY = C(0xb9c0c4), FOG_NIGHT = C(0x262c34);
 
 function radialTexture(inner, outer) {
   const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -54,6 +67,12 @@ export class Atmosphere {
     this.dayEnv = g.scene.environment;
     this.nightEnv = nightEnvironment(g.renderer);
     this.flash = 0; this.thunderT = 6; this.carsT = 0; this.time = 0;
+    // v12 LIVE clock + weather (free roam only; missions keep their own time and weather).
+    this.live = false; this.clock = 8.5; this.weather = 'clear'; this.weatherT = 150; this.clockT = 0;
+    const u = sky.material.uniforms;
+    this.base = { sun: u.sunDir.value.clone(), horizon: u.horizon.value.clone(), zenith: u.zenith.value.clone(), sunColor: u.sunColor.value.clone(), ground: u.ground.value.clone() };
+    this.sunDir = this.base.sun.clone();
+    this.tmpC = new THREE.Color();
     this.buildLampLight();
     this.buildRain();
     // Real headlights for the player's car (not on the lowest graphics setting).
@@ -66,11 +85,44 @@ export class Atmosphere {
   get isNight() { return this.cur.night > 0.5; }
 
   set(mode, instant = false) {
+    this.live = mode === 'live';
+    if (this.live) {
+      this.mode = 'live';
+      this.liveTarget();
+      if (instant) this.cur = { ...this.target };
+      this.carsT = 0; this.clockT = 0;
+      return;
+    }
     if (!MODES[mode]) mode = 'day';
     this.mode = mode;
     this.target = { ...MODES[mode] };
     if (instant) this.cur = { ...this.target };
     this.carsT = 0;
+  }
+
+  // v12: what the sky should look like at this hour, in this weather.
+  liveTarget() {
+    const h = this.clock, W = WEATHER[this.weather] || WEATHER.clear;
+    const night = Math.min(1, 1 - smooth(5.2, 6.8, h) + smooth(18.3, 19.8, h));   // dawn ~6:00, dusk ~19:00
+    const noon = smooth(8.2, 10.5, h) * (1 - smooth(15, 17.4, h));                   // bright midday, golden mornings and evenings
+    this.target = { night, storm: W.storm, rain: W.rain, lights: 1, fogW: W.fogW, noon };
+  }
+
+  // v12: a new weather every 3-7 minutes (mostly clear; rain, a monsoon storm or fog sometimes).
+  pickWeather(force) {
+    const r = Math.random();
+    const w = force || (this.weather !== 'clear' && r < 0.6 ? 'clear' : r < 0.45 ? 'clear' : r < 0.68 ? 'rain' : r < 0.82 ? 'storm' : 'fog');
+    const changed = w !== this.weather;
+    this.weather = w;
+    this.weatherT = 180 + Math.random() * 240;
+    const g = this.game;
+    if (changed && g.mode === 'play' && !g.mission && g.hud && g.hud.toast) g.hud.toast(WEATHER_MSG[w]);
+  }
+
+  // "07:45" for the HUD.
+  get clockText() {
+    const h = Math.floor(this.clock), m = Math.floor((this.clock - h) * 60);
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
   }
 
   // Street lights at night: a warm pool of light on the ground and a soft cone of light in the air.
@@ -128,23 +180,46 @@ export class Atmosphere {
   update(dt) {
     const g = this.game, c = this.cur, t = this.target;
     this.time += dt;
-    const k = Math.min(1, dt * 0.8);
-    for (const key of Object.keys(c)) c[key] += (t[key] - c[key]) * k;
-    const n = c.night, st = c.storm, L = c.lights, r = c.rain;
+    if (this.live) {   // v12: the clock runs while playing in free roam
+      if (g.mode === 'play' && !g.mission) {
+        this.clock = (this.clock + dt * DAY_RATE) % 24;
+        this.weatherT -= dt;
+        if (this.weatherT <= 0) this.pickWeather();
+      }
+      this.liveTarget();
+    }
+    const k = Math.min(1, dt * 0.8), kw = this.live ? Math.min(1, dt * 0.07) : k;   // weather fades in over ~30 s
+    for (const key of Object.keys(t)) {
+      if (c[key] === undefined) c[key] = t[key];
+      c[key] += (t[key] - c[key]) * (key === 'rain' || key === 'storm' || key === 'fogW' ? kw : k);
+    }
+    const n = c.night, st = c.storm, L = c.lights, r = c.rain, fw = c.fogW || 0, noon = (c.noon || 0) * (1 - n);
+    this.dayHud(dt);
     CITY.night.value = n; CITY.lights.value = L; CAR_GLOW.value = n;
 
     // Sky, fog, sun / moon, ambient light, exposure.
-    const u = this.sky.material.uniforms;
+    const u = this.sky.material.uniforms, B = this.base;
     u.night.value = n; u.storm.value = st; u.time.value = this.time; u.flash.value = this.flash;
+    // v12: the sun moves across the sky with the clock (east in the morning, west in the evening); moonlight at night.
+    if (this.live) {
+      const a = Math.max(0, Math.min(1, (this.clock - 6) / 13)) * Math.PI;
+      this.sunDir.set(-Math.cos(a), 0.22 + Math.sin(a) * 0.8, -0.42).normalize().lerp(MOON, n).normalize();
+    } else this.sunDir.copy(B.sun);
+    u.sunDir.value.copy(this.sunDir);
+    u.horizon.value.copy(B.horizon).lerp(NOON.horizon, noon);
+    u.zenith.value.copy(B.zenith).lerp(NOON.zenith, noon);
+    u.sunColor.value.copy(B.sunColor).lerp(NOON.sunColor, noon);
+    u.ground.value.copy(B.ground).lerp(NOON.ground, noon);
     const fog = g.scene.fog;
-    fog.color.copy(DAY.fog).lerp(NIGHT.fog, n).lerp(STORM.fog, st);
-    fog.near = 150 - n * 70 - st * 40; fog.far = 560 - n * 180 - st * 170;
+    fog.color.copy(DAY.fog).lerp(NOON.fog, noon).lerp(NIGHT.fog, n).lerp(STORM.fog, st);
+    if (fw > 0.001) fog.color.lerp(this.tmpC.copy(FOG_DAY).lerp(FOG_NIGHT, n), fw * 0.85);
+    fog.near = (150 - n * 70 - st * 40) * (1 - fw * 0.85); fog.far = (560 - n * 180 - st * 170) * (1 - fw * 0.68);
     const dark = n * (1 - L);   // blackout: only the moon -> a bit more blue moonlight so the streets can still be seen
     g.renderer.toneMappingExposure = 0.9 + n * 0.32 - st * 0.08 + dark * 0.3 + this.flash * 0.5;
-    g.sun.intensity = (2.6 - n * 1.95) * (1 - st * 0.45) + dark * 0.45;
-    g.sun.color.copy(DAY.sun).lerp(NIGHT.sun, n);
-    g.hemi.intensity = 0.78 + n * 0.14 + dark * 0.3 + this.flash * 2.5;   // v9.7: brighter shade by day; v10.4: a little more soft light at night
-    g.hemi.color.copy(DAY.hemiSky).lerp(NIGHT.hemiSky, n);
+    g.sun.intensity = (2.6 + noon * 0.25 - n * 1.95) * (1 - st * 0.45) * (1 - fw * 0.35) + dark * 0.45;
+    g.sun.color.copy(DAY.sun).lerp(NOON.sun, noon).lerp(NIGHT.sun, n);
+    g.hemi.intensity = 0.78 + n * 0.14 + dark * 0.3 + fw * 0.12 + this.flash * 2.5;   // v9.7: brighter shade by day; v10.4: a little more soft light at night
+    g.hemi.color.copy(DAY.hemiSky).lerp(NOON.hemiSky, noon).lerp(NIGHT.hemiSky, n);
     g.hemi.groundColor.copy(DAY.hemiGround).lerp(NIGHT.hemiGround, n);
     const env = n > 0.5 ? this.nightEnv : this.dayEnv;
     if (g.scene.environment !== env) g.scene.environment = env;
@@ -207,5 +282,20 @@ export class Atmosphere {
       }
     }
     if (this.flood && this.flood.visible && this.floodTex) { this.floodTex.offset.x = this.time * 0.01; this.floodTex.offset.y = this.time * 0.013; }
+  }
+
+  // v12: the clock and the weather under the mini-map (free roam only).
+  dayHud(dt) {
+    this.clockT -= dt;
+    if (this.clockT > 0) return;
+    this.clockT = 1;
+    const el = this.clockEl || (this.clockEl = document.getElementById('dayclock'));
+    if (!el) return;
+    const show = this.live && !this.game.mission;
+    el.classList.toggle('hidden', !show);
+    if (!show) return;
+    const night = this.cur.night > 0.5;
+    const icon = { clear: night ? '\u263E' : '\u2600', rain: '\u2602', storm: '\u26A1', fog: '\u2601' }[this.weather] || '';
+    el.textContent = this.clockText + ' ' + icon;
   }
 }

@@ -59,7 +59,7 @@ export class Railway {
     const mid = this.stations[Math.min(1, this.stations.length - 1)];
     this.dir = 1; this.v = 0;
     this.head = mid.s + TRAIN_LEN / 2;
-    this.state = 'stop'; this.wait = 8;
+    this.state = 'stop'; this.wait = 8; this.target = null;
     this.hornT = 0; this.hitT = new Map();
     this.place();
   }
@@ -87,31 +87,37 @@ export class Railway {
 
   update(dt) {
     if (!this.ok) return;
-    const g = this.g;
     if (this.state === 'stop') {
       this.v = 0;
       this.wait -= dt;
       if (this.wait <= 0) {
-        if (!this.nextStop()) {   // end of the line: drive back the other way (the engine at the other end leads)
-          this.dir = -this.dir;
-          this.head += this.dir * TRAIN_LEN;
-        }
+        const ns = this.nextStop();
+        this.target = ns ? ns.S : null;
         this.state = 'run';
         this.hornT = 0; this.horn(1);
       }
     } else {
-      const ns = this.nextStop();
-      const left = ns ? ns.ahead : Infinity;
+      const mid = this.head - this.dir * TRAIN_LEN / 2;
+      const left = this.target ? (this.target.s - mid) * this.dir : Infinity;
       const want = Math.min(MAX_V, Math.sqrt(Math.max(0, 2 * DEC * (left - 0.5))) + 0.6);
       this.v += Math.max(-DEC * 1.6 * dt, Math.min(ACC * dt, want - this.v));
       if (this.v < 0) this.v = 0;
       this.head += this.dir * this.v * dt;
-      if (ns && left - this.v * dt <= 0.6) { this.head = ns.S.s + this.dir * TRAIN_LEN / 2; this.state = 'stop'; this.wait = DWELL; }
-      if (this.head < 0 || this.head > this.total) { this.head = Math.max(0, Math.min(this.total, this.head)); this.state = 'stop'; this.wait = DWELL; }
+      const rear = this.head - this.dir * TRAIN_LEN;
+      if (this.target && left - this.v * dt <= 0.6) { this.head = this.target.s + this.dir * TRAIN_LEN / 2; this.arrive(); }
+      else if (Math.min(this.head, rear) < 0 || Math.max(this.head, rear) > this.total) this.arrive();
     }
     this.place();
     this.gates();
     this.watchTrack(dt);
+  }
+
+  // Stopped at a station (or the end of the track). At the end of the line the train turns round
+  // straight away (the engine at the other end will lead), so the crossing gates know which way it goes next.
+  arrive() {
+    this.state = 'stop'; this.wait = DWELL; this.v = 0; this.target = null;
+    this.head = Math.max(0, Math.min(this.total, this.head));
+    if (!this.nextStop()) { this.dir = -this.dir; this.head += this.dir * TRAIN_LEN; }
   }
 
   // Put the cars on the rails: each one sits between its two bogies (so it follows curves and hills).
@@ -132,12 +138,12 @@ export class Railway {
 
   // Level crossings: down well before the train comes, up again once it has gone by.
   gates() {
-    const front = this.head, rear = this.head - this.dir * TRAIN_LEN;
+    const front = this.head, rear = this.head - this.dir * TRAIN_LEN, stopped = this.state === 'stop';
     for (const G of this.R.gates || []) {
       const ahead = (G.s - front) * this.dir;                  // metres until the front reaches the crossing
       const behind = (G.s - rear) * this.dir;                   // < 0 once the last car is past
-      const coming = ahead > -TRAIN_LEN && ahead < (this.state === 'stop' ? 70 : 190);
-      G.want = coming && behind > -12 ? 1 : 0;
+      const soon = stopped ? this.wait < 7 && ahead < 70 : ahead < 190;
+      G.want = (ahead <= 0 && behind > -14) || (ahead > 0 && soon) ? 1 : 0;
     }
   }
 
@@ -172,7 +178,7 @@ export class Railway {
         this.hitT.set(o, now);
         const s = lat >= 0 ? 1 : -1, push = HALF_W + halfW + 0.4 - Math.abs(lat);
         o.x += -C.fz * s * push + C.fx * this.dir * 0.8; o.z += C.fx * s * push + C.fz * this.dir * 0.8;
-        g.fx.sparks && g.fx.sparks(o.x, (o.y || 0) + 1, o.z);
+        if (g.fx && g.fx.tyreSparks) for (let q = 0; q < 4; q++) g.fx.tyreSparks(o.x, (o.y || 0) + 1, o.z);
         g.audio.crash(0.9); g.camera3p.shake(0.5);
         if (isCar) {
           if (o.playerControlled && g.driving && g.driving.car === o) g.driving.crash(16);

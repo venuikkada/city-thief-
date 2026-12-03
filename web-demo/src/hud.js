@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { WEAPONS, GUN_ICONS, SIGHTS } from './weapons.js';
 import { t as tr, localTask, localNext, localLast, localAct, getLang } from './i18n.js';
+import { BOUNDS, LABELS as WLABELS, PLACES, NAVAPUR } from './geo.js';
+import { groundColor } from './terrain.js';
 const $ = (id) => document.getElementById(id);
 const _v3 = new THREE.Vector3();
 
@@ -23,6 +25,8 @@ const RETICLES = {
 
 // The whole city drawn once into a picture (fast: one drawImage per frame).
 const MAP = { x0: -282, z0: -300, x1: 282, z1: 282, s: 1.6 };
+// v12: the whole world (all four places) in one smaller picture: 0.5 pixel per metre.
+const WMAP = { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: BOUNDS.z1, s: 0.5 };
 const MAP_COLORS = { water: '#2f6f8f', sand: '#cdb88f', block: '#5a5f57', park: '#4f7a3c', road: '#a3a6ae', building: '#2b2f36' };
 const LABELS = [
   ['MARINE DRIVE', 0, -244], ['NAVAPUR BAY', 0, -286], ['DOWNTOWN', 0, -37.5], ['BAZAAR', -187.5, -112.5], ['BAZAAR', 112.5, -112.5],
@@ -61,8 +65,21 @@ export class Hud {
     this.hurtT = 0; this.hitT = 0;
     this.route = null; this.routeT = 0; this.routeFor = null;
     this.buildMapImage();
+    this.buildWorldImage();
+    this.bm = { x: 0, z: 0, sc: 0.5 }; this.ptrs = new Map(); this.drag = null;
     $('map-wrap').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); game.openMap(); });
-    this.el.bigCanvas.addEventListener('pointerdown', (e) => this.bigMapTap(e));
+    // v12 big map: drag to move, pinch / mouse wheel / + - to zoom, tap = waypoint, tap a safehouse = fast travel.
+    const bc = this.el.bigCanvas;
+    bc.addEventListener('pointerdown', (e) => this.bmDown(e));
+    bc.addEventListener('pointermove', (e) => this.bmMove(e));
+    bc.addEventListener('pointerup', (e) => this.bmUp(e));
+    bc.addEventListener('pointercancel', (e) => this.bmUp(e, true));
+    bc.addEventListener('wheel', (e) => { e.preventDefault(); this.bmZoom(e.deltaY < 0 ? 1.25 : 0.8, e.clientX, e.clientY); }, { passive: false });
+    const tapBtn = (id, fn) => { const b = $(id); if (b) b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); }); };
+    tapBtn('bm-in', () => this.bmZoom(1.6)); tapBtn('bm-out', () => this.bmZoom(1 / 1.6));
+    tapBtn('bm-me', () => { const P = game.player; this.bm.x = P.x; this.bm.z = P.z; this.drawBigMap(); });
+    tapBtn('bm-travel-no', () => $('bm-travel').classList.add('hidden'));
+    tapBtn('bm-travel-go', () => this.travelGo());
     $('bigmap-close').addEventListener('pointerdown', (e) => { e.stopPropagation(); game.closeMap(); });
     // v10.1: STEPS opens the whole mission, step by step (and Vikram says the current step again).
     $('btn-steps').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.toggleSteps(undefined, 0, true); });
@@ -82,6 +99,67 @@ export class Hud {
       for (const r of rects) if (r.kind === kind) g.fillRect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0);
     }
     this.mapImage = c;
+  }
+
+  // v12: the whole world - land colours with hill shading, towns, highways, village roads, the railway, and
+  // Navapur's own detailed picture on top. Built once (about 0.1-0.3 s).
+  buildWorldImage() {
+    const W = this.game.world, T = W.terrain;
+    const cw = Math.round((WMAP.x1 - WMAP.x0) * WMAP.s), ch = Math.round((WMAP.z1 - WMAP.z0) * WMAP.s);
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#2f6f8f'; g.fillRect(0, 0, cw, ch);
+    if (T) {
+      const STEP = 8, nx = Math.ceil((WMAP.x1 - WMAP.x0) / STEP), nz = Math.ceil((WMAP.z1 - WMAP.z0) / STEP);
+      const lc = document.createElement('canvas'); lc.width = nx; lc.height = nz;
+      const lg = lc.getContext('2d'), img = lg.createImageData(nx, nz), D = img.data;
+      const gam = (v) => Math.round(255 * Math.pow(Math.max(0, Math.min(1, v)), 0.4545));
+      for (let j = 0; j < nz; j++) {
+        const z = WMAP.z0 + (j + 0.5) * STEP;
+        for (let i = 0; i < nx; i++) {
+          const x = WMAP.x0 + (i + 0.5) * STEP, h = T.height(x, z), w = T.water(x, z), k = (j * nx + i) * 4;
+          D[k + 3] = 255;
+          if (h < w + 0.05) {   // water: darker where it is deep
+            const deep = Math.min(1, (w + 0.05 - h) / 9);
+            D[k] = 58 - deep * 26; D[k + 1] = 128 - deep * 42; D[k + 2] = 158 - deep * 32;
+            continue;
+          }
+          const hx = T.height(x + STEP, z) - T.height(x - STEP, z), hz = T.height(x, z + STEP) - T.height(x, z - STEP);
+          const c = groundColor(T, x, z, h, Math.hypot(hx, hz) / (2 * STEP));
+          const shade = Math.max(0.6, Math.min(1.35, 1 - (hx + hz) / (2 * STEP) * 1.4));   // light from the north-west
+          D[k] = gam(c[0] * shade); D[k + 1] = gam(c[1] * shade); D[k + 2] = gam(c[2] * shade);
+        }
+      }
+      lg.putImageData(img, 0, 0);
+      g.imageSmoothingEnabled = true;
+      g.drawImage(lc, 0, 0, nx * STEP * WMAP.s, nz * STEP * WMAP.s);
+    }
+    g.setTransform(WMAP.s, 0, 0, WMAP.s, -WMAP.x0 * WMAP.s, -WMAP.z0 * WMAP.s);
+    const away = (r) => r.x1 < NAVAPUR.x0 - 20 || r.x0 > NAVAPUR.x1 + 20 || r.z1 < NAVAPUR.z0 - 20 || r.z0 > NAVAPUR.z1 + 20;
+    for (const kind of ['block', 'park', 'road', 'building']) {
+      g.fillStyle = MAP_COLORS[kind];
+      for (const r of W.mapRects) if (r.kind === kind && away(r)) g.fillRect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0);
+    }
+    if (T) {
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      const path = (pts) => { g.beginPath(); g.moveTo(pts[0].x, pts[0].z); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].z); };
+      for (const L of T.lines) {
+        if (L.rail) continue;
+        path(L.pts);
+        g.strokeStyle = 'rgba(20,22,26,0.55)'; g.lineWidth = Math.max(L.w + 3, 9); g.stroke();
+        g.strokeStyle = L.dirt ? '#c4a173' : L.fast > 1.6 ? '#f0c463' : '#d3d6dc'; g.lineWidth = Math.max(L.w, 6); g.stroke();
+      }
+      const rail = T.lines.find((L) => L.rail);
+      if (rail) {
+        path(rail.pts); g.strokeStyle = '#2c2c32'; g.lineWidth = 6; g.stroke();
+        g.setLineDash([14, 12]); g.strokeStyle = '#eeeeee'; g.lineWidth = 2.6; g.stroke(); g.setLineDash([]);
+      }
+    }
+    // Navapur: its own detailed picture.
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const sx = (NAVAPUR.x0 - MAP.x0) * MAP.s, sy = (NAVAPUR.z0 - MAP.z0) * MAP.s, sw = (NAVAPUR.x1 - NAVAPUR.x0) * MAP.s, sh = (NAVAPUR.z1 - NAVAPUR.z0) * MAP.s;
+    g.drawImage(this.mapImage, sx, sy, sw, sh, (NAVAPUR.x0 - WMAP.x0) * WMAP.s, (NAVAPUR.z0 - WMAP.z0) * WMAP.s, sw / MAP.s * WMAP.s, sh / MAP.s * WMAP.s);
+    this.worldImage = cv;
   }
 
   set(key, el, value, prop = 'textContent') {
@@ -518,10 +596,20 @@ export class Hud {
     const R = this.dpr;
     c.setTransform(R, 0, 0, R, 0, 0);
     c.fillStyle = '#2f6f8f'; c.fillRect(0, 0, S, S);
-    const ms = MAP.s;
-    c.setTransform(R * a / ms, R * b / ms, R * cc / ms, R * d / ms, R * (a * MAP.x0 + cc * MAP.z0 + e), R * (b * MAP.x0 + d * MAP.z0 + f));
-    c.drawImage(this.mapImage, 0, 0);
+    const ms = MAP.s, ws = WMAP.s;
+    if (this.worldImage) {   // v12: the whole world, then Navapur's sharper picture when he is near it
+      c.setTransform(R * a / ws, R * b / ws, R * cc / ws, R * d / ws, R * (a * WMAP.x0 + cc * WMAP.z0 + e), R * (b * WMAP.x0 + d * WMAP.z0 + f));
+      c.drawImage(this.worldImage, 0, 0);
+    }
+    if (!this.worldImage || (P.x > NAVAPUR.x0 - 160 && P.x < NAVAPUR.x1 + 160 && P.z > NAVAPUR.z0 - 160 && P.z < NAVAPUR.z1 + 160)) {
+      c.setTransform(R * a / ms, R * b / ms, R * cc / ms, R * d / ms, R * (a * MAP.x0 + cc * MAP.z0 + e), R * (b * MAP.x0 + d * MAP.z0 + f));
+      if (this.worldImage) {
+        const sx = (NAVAPUR.x0 - MAP.x0) * ms, sy = (NAVAPUR.z0 - MAP.z0) * ms, sw = (NAVAPUR.x1 - NAVAPUR.x0) * ms, sh = (NAVAPUR.z1 - NAVAPUR.z0) * ms;
+        c.drawImage(this.mapImage, sx, sy, sw, sh, sx, sy, sw, sh);
+      } else c.drawImage(this.mapImage, 0, 0);
+    }
     c.setTransform(a * R, b * R, cc * R, d * R, e * R, f * R);
+    if (g.railway && g.railway.pos) { const T = g.railway.pos; c.fillStyle = '#3d7bff'; c.strokeStyle = '#fff'; c.lineWidth = 1.2 / k; c.beginPath(); c.arc(T.x, T.z, 5 / k, 0, Math.PI * 2); c.fill(); c.stroke(); }
     // Police search circle (not while they are still on the way - unless the task is to get away from them).
     if (D.active && (!D.responding || D.losingTask())) {
       c.fillStyle = D.sinceSeen < 1 ? 'rgba(255,40,40,0.22)' : 'rgba(255,60,60,0.14)';
@@ -579,68 +667,177 @@ export class Hud {
     c.closePath(); c.fill(); c.stroke();
   }
 
-  // ---------- Full-screen map (north up) ----------
+  // ---------- Full-screen map (north up; v12: the whole world, drag + zoom) ----------
   bigMapLayout() {
     const cv = this.el.bigCanvas, R = this.dpr;
     const w = window.innerWidth, h = window.innerHeight;
     if (cv.width !== Math.round(w * R) || cv.height !== Math.round(h * R)) { cv.width = Math.round(w * R); cv.height = Math.round(h * R); }
-    const mw = MAP.x1 - MAP.x0, mh = MAP.z1 - MAP.z0;
-    const sc = Math.min((w - 20) / mw, (h - 20) / mh);
-    // North (+z) is up on screen; in this world east is -x, so x grows to the LEFT.
-    return { sc, ox: w / 2 + ((MAP.x0 + MAP.x1) / 2) * sc, oy: h / 2 + ((MAP.z0 + MAP.z1) / 2) * sc, w, h };
+    const B = this.bm;
+    // North (+z) is up on screen; in this world east is -x, so x grows to the LEFT.  X = ox - x * sc, Y = oy - z * sc.
+    return { sc: B.sc, ox: w / 2 + B.x * B.sc, oy: h / 2 + B.z * B.sc, w, h };
+  }
+
+  bmFit() { return Math.min((window.innerWidth - 20) / (WMAP.x1 - WMAP.x0), (window.innerHeight - 20) / (WMAP.z1 - WMAP.z0)); }
+  bmClamp() {
+    const B = this.bm, fit = this.bmFit();
+    B.sc = Math.max(fit, Math.min(5, B.sc));
+    B.x = Math.max(WMAP.x0, Math.min(WMAP.x1, B.x)); B.z = Math.max(WMAP.z0, Math.min(WMAP.z1, B.z));
+  }
+
+  // Opens on the player, zoomed in on the area around him (zoom out to see all four places).
+  openBigMap() {
+    const P = this.game.player, car = this.game.driving.car, T = P.inCar && car ? car : P;
+    this.bm.x = T.x; this.bm.z = T.z;
+    if (!this.bmUsed) this.bm.sc = 0.75;
+    this.bmUsed = true;
+    this.bmClamp();
+    const t = $('bm-travel'); if (t) t.classList.add('hidden');
+    this.drawBigMap();
+  }
+
+  bmZoom(f, X, Y) {
+    const B = this.bm, w = window.innerWidth, h = window.innerHeight;
+    if (X === undefined) { X = w / 2; Y = h / 2; }
+    const x = B.x - (X - w / 2) / B.sc, z = B.z - (Y - h / 2) / B.sc;
+    B.sc *= f; this.bmClamp();
+    B.x = x + (X - w / 2) / B.sc; B.z = z + (Y - h / 2) / B.sc; this.bmClamp();
+    this.drawBigMap();
+  }
+
+  bmDown(e) {
+    e.preventDefault(); e.stopPropagation();
+    try { this.el.bigCanvas.setPointerCapture(e.pointerId); } catch (err) { /* fine */ }
+    this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.ptrs.size === 1) this.drag = { moved: 0, t: performance.now(), x: e.clientX, y: e.clientY };
+    else { this.drag = null; this.pinch = this.pinchInfo(); }
+  }
+  pinchInfo() { const [a, b] = [...this.ptrs.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, sc: this.bm.sc }; }
+  bmMove(e) {
+    const p = this.ptrs.get(e.pointerId);
+    if (!p) return;
+    e.preventDefault();
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (this.ptrs.size === 1 && this.drag) {
+      this.drag.moved += Math.hypot(dx, dy);
+      if (this.drag.moved > 6) { this.bm.x += dx / this.bm.sc; this.bm.z += dy / this.bm.sc; this.bmClamp(); this.drawBigMap(); }
+    } else if (this.ptrs.size === 2 && this.pinch) {
+      const q = this.pinchInfo(), want = this.pinch.sc * q.d / this.pinch.d;
+      this.bmZoom(want / this.bm.sc, q.x, q.y);
+    }
+  }
+  bmUp(e, cancel) {
+    const had = this.ptrs.delete(e.pointerId);
+    if (!had) return;
+    e.preventDefault(); e.stopPropagation();
+    if (this.ptrs.size < 2) this.pinch = null;
+    const d = this.drag;
+    if (!cancel && d && this.ptrs.size === 0 && d.moved <= 6 && performance.now() - d.t < 700) this.bmTap(e.clientX, e.clientY);
+    if (this.ptrs.size === 0) this.drag = null;
+  }
+
+  bmTap(cx, cy) {
+    const g = this.game, L = this.bigMapLayout();
+    const r = this.el.bigCanvas.getBoundingClientRect(), X = cx - r.left, Y = cy - r.top;
+    // A safehouse? Ask about fast travel.
+    for (const S of (g.places && g.places.list) || []) {
+      if (Math.hypot(X - (L.ox - S.x * L.sc), Y - (L.oy - S.z * L.sc)) < 20) { this.travelAsk(S); return; }
+    }
+    const x = (L.ox - X) / L.sc, z = (L.oy - Y) / L.sc;
+    if (x < WMAP.x0 || x > WMAP.x1 || z < WMAP.z0 || z > WMAP.z1) return;
+    const tapR = 18 / L.sc;
+    if (g.waypoint && Math.hypot(g.waypoint.x - x, g.waypoint.z - z) < tapR) g.waypoint = null;
+    else g.waypoint = { x, z };
+    this.routeT = 0;
+    this.drawBigMap();
+  }
+
+  travelAsk(S) {
+    const g = this.game, owned = g.places.owns(S.id), box = $('bm-travel');
+    if (!box) return;
+    this.travelTo = S.id;
+    $('bm-travel-title').textContent = S.name + ' SAFEHOUSE';
+    const why = g.mission ? 'Not during a mission.' : g.dispatch.active ? 'Lose the police first.' : '';
+    $('bm-travel-text').textContent = !owned ? `Not yours yet. Go to its door and buy it for ₹${S.price.toLocaleString('en-IN')}.` : why || 'Fast travel there now? (Vikram goes on foot.)';
+    $('bm-travel-go').classList.toggle('hidden', !owned || !!why);
+    box.classList.remove('hidden');
+  }
+
+  travelGo() {
+    const g = this.game, box = $('bm-travel');
+    const msg = g.places.fastTravel(this.travelTo);
+    if (msg) { $('bm-travel-text').textContent = msg; return; }
+    if (box) box.classList.add('hidden');
+    g.closeMap();
   }
 
   drawBigMap() {
     const g = this.game, c = this.el.bigCanvas.getContext('2d'), R = this.dpr, D = g.dispatch, P = g.player;
-    const L = this.bigMapLayout();
+    const L = this.bigMapLayout(), sc = L.sc;
     c.setTransform(R, 0, 0, R, 0, 0);
-    c.fillStyle = 'rgba(10,14,20,0.92)'; c.fillRect(0, 0, L.w, L.h);
-    // World -> screen: X = ox - x * sc, Y = oy - z * sc (the map picture is flipped both ways).
-    const ms = MAP.s;
-    c.setTransform(-R * L.sc / ms, 0, 0, -R * L.sc / ms, R * (L.ox - MAP.x0 * L.sc), R * (L.oy - MAP.z0 * L.sc));
-    c.drawImage(this.mapImage, 0, 0);
-    c.setTransform(-R * L.sc, 0, 0, -R * L.sc, R * L.ox, R * L.oy);
+    c.fillStyle = '#2f6f8f'; c.fillRect(0, 0, L.w, L.h);
+    // World -> screen: X = ox - x * sc, Y = oy - z * sc (the map pictures are flipped both ways).
+    if (this.worldImage) {
+      const ws = WMAP.s;
+      c.imageSmoothingEnabled = true;
+      c.setTransform(-R * sc / ws, 0, 0, -R * sc / ws, R * (L.ox - WMAP.x0 * sc), R * (L.oy - WMAP.z0 * sc));
+      c.drawImage(this.worldImage, 0, 0);
+    }
+    if (!this.worldImage || sc > 0.7) {   // zoomed in on Navapur: its sharper picture
+      const ms = MAP.s;
+      c.setTransform(-R * sc / ms, 0, 0, -R * sc / ms, R * (L.ox - MAP.x0 * sc), R * (L.oy - MAP.z0 * sc));
+      const sx = (NAVAPUR.x0 - MAP.x0) * ms, sy = (NAVAPUR.z0 - MAP.z0) * ms, sw = (NAVAPUR.x1 - NAVAPUR.x0) * ms, sh = (NAVAPUR.z1 - NAVAPUR.z0) * ms;
+      c.drawImage(this.mapImage, sx, sy, sw, sh, sx, sy, sw, sh);
+    }
+    c.setTransform(-R * sc, 0, 0, -R * sc, R * L.ox, R * L.oy);
     if (D.active && (!D.responding || D.losingTask())) {
-      c.fillStyle = 'rgba(255,50,50,0.2)'; c.strokeStyle = 'rgba(255,70,70,0.9)'; c.lineWidth = 2 / L.sc;
+      c.fillStyle = 'rgba(255,50,50,0.2)'; c.strokeStyle = 'rgba(255,70,70,0.9)'; c.lineWidth = 2 / sc;
       c.beginPath(); c.arc(D.circle.x, D.circle.z, D.circle.r, 0, Math.PI * 2); c.fill(); c.stroke();
     }
     if (this.route && this.route.length > 1) {
-      c.strokeStyle = g.waypoint ? '#c86bff' : g.marker ? '#ffc531' : '#ff8a1f'; c.lineWidth = 3 / L.sc;
+      c.strokeStyle = g.waypoint ? '#c86bff' : g.marker ? '#ffc531' : '#ff8a1f'; c.lineWidth = 3.5 / sc; c.lineJoin = 'round'; c.lineCap = 'round';
       c.beginPath(); c.moveTo(P.x, P.z); for (const n of this.route) c.lineTo(n.x, n.z); c.stroke();
     }
-    for (const p of g.policeCars) { if (p.inactive) continue; c.fillStyle = p.pursuing ? '#ff3b3b' : '#4d7dff'; c.beginPath(); c.arc(p.x, p.z, 4 / L.sc, 0, Math.PI * 2); c.fill(); }
+    for (const p of g.policeCars) { if (p.inactive) continue; c.fillStyle = p.pursuing ? '#ff3b3b' : '#4d7dff'; c.beginPath(); c.arc(p.x, p.z, 4 / sc, 0, Math.PI * 2); c.fill(); }
     c.setTransform(R, 0, 0, R, 0, 0);
-    c.font = `bold ${Math.round(Math.max(8, Math.min(13, 8.5 * L.sc)))}px sans-serif`; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,0.8)';
-    for (const [t, x, z] of LABELS) c.fillText(t, L.ox - x * L.sc, L.oy - z * L.sc);
-    const dot = (x, z, col, r) => { c.fillStyle = col; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.arc(L.ox - x * L.sc, L.oy - z * L.sc, r, 0, Math.PI * 2); c.fill(); c.stroke(); };
-    if (g.marker) dot(g.marker.x, g.marker.z, '#ffc531', 8);
-    if (g.waypoint) dot(g.waypoint.x, g.waypoint.z, '#c86bff', 8);
-    if (g.freeOffer && !g.mission) {   // v10.3: the next mission (orange M) with its name
-      const o = g.freeOffer, X = L.ox - o.x * L.sc, Y = L.oy - o.z * L.sc;
-      dot(o.x, o.z, '#ff8a1f', 11);
-      c.fillStyle = '#fff'; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('M', X, Y + 1);
-      c.font = 'bold 12px sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)';
-      const t = `MISSION ${o.def.id} · ${o.def.title.toUpperCase()}`;
-      c.strokeText(t, X, Y + 22); c.fillStyle = '#ffb36b'; c.fillText(t, X, Y + 22);
-      c.textBaseline = 'alphabetic';
+    const X = (x) => L.ox - x * sc, Y = (z) => L.oy - z * sc;
+    const text = (t, x, y, font, fill, stroke = 'rgba(0,0,0,0.8)', lw = 3) => { c.font = font; c.lineWidth = lw; c.strokeStyle = stroke; c.strokeText(t, x, y); c.fillStyle = fill; c.fillText(t, x, y); };
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    // Names: cities always, places and villages once zoomed in a bit, Navapur's areas when zoomed right in.
+    for (const [t, x, z, kind] of WLABELS) {
+      if (kind === 'city') text(t, X(x), Y(z), `900 ${Math.round(Math.max(12, Math.min(22, 26 * sc)))}px sans-serif`, '#fff', 'rgba(0,0,0,0.85)', 4);
+      else if (sc > 0.32) text(t, X(x), Y(z), `${kind === 'village' ? 'italic 700' : '700'} ${Math.round(Math.max(10, Math.min(14, 15 * sc)))}px sans-serif`, kind === 'village' ? '#ffe7b0' : '#e8eef5');
     }
+    if (sc > 1.1) for (const [t, x, z] of LABELS) text(t, X(x), Y(z), `bold ${Math.round(Math.min(13, 9 * sc))}px sans-serif`, 'rgba(255,255,255,0.85)', 'rgba(0,0,0,0.6)', 2);
+    const icon = (x, z, bg, glyph, r = 9, fg = '#fff') => {
+      const px = X(x), py = Y(z);
+      if (px < -20 || py < -20 || px > L.w + 20 || py > L.h + 20) return;
+      c.fillStyle = bg; c.strokeStyle = '#000'; c.lineWidth = 1.8;
+      c.beginPath(); c.arc(px, py, r, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = fg; c.font = `bold ${Math.round(r * 1.25)}px sans-serif`; c.fillText(glyph, px, py + 1);
+    };
+    for (const H of PLACES.helipads) icon(H.x, H.z, '#3b4a5c', 'H', 8);
+    for (const A of PLACES.airstrips) icon((A.x0 + A.x1) / 2, A.z, '#3b4a5c', '\u2708', 9);
+    for (const S of (g.places && g.places.list) || []) {
+      const own = g.places.owns(S.id);
+      icon(S.x, S.z, own ? '#2fbf66' : '#59606b', '\u2302', 11);
+      if (!own && sc > 0.3) text('₹' + S.price.toLocaleString('en-IN'), X(S.x), Y(S.z) + 19, 'bold 11px sans-serif', '#cfd6df');
+    }
+    if (g.railway && g.railway.pos) { const T = g.railway.pos; icon(T.x, T.z, '#3d7bff', '\u25AC', 8); }
+    if (g.marker) icon(g.marker.x, g.marker.z, '#ffc531', '', 8);
+    if (g.waypoint) icon(g.waypoint.x, g.waypoint.z, '#c86bff', '', 8);
+    if (g.freeOffer && !g.mission) {   // v10.3: the next mission (orange M) with its name
+      const o = g.freeOffer;
+      icon(o.x, o.z, '#ff8a1f', 'M', 11);
+      text(`MISSION ${o.def.id} · ${o.def.title.toUpperCase()}`, X(o.x), Y(o.z) + 23, 'bold 12px sans-serif', '#ffb36b');
+    }
+    c.textBaseline = 'alphabetic';
     // Player arrow (world forward (sin yaw, cos yaw) -> screen (-sin, -cos)).
-    const px = L.ox - P.x * L.sc, py = L.oy - P.z * L.sc, ux = -Math.sin(P.yaw), uy = -Math.cos(P.yaw);
+    const car = g.driving.car, me = P.inCar && car ? car : P;
+    const px = X(me.x), py = Y(me.z), ux = -Math.sin(me.yaw), uy = -Math.cos(me.yaw);
     c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 1.5;
     c.beginPath(); c.moveTo(px + ux * 12, py + uy * 12); c.lineTo(px - ux * 8 - uy * 8, py - uy * 8 + ux * 8);
     c.lineTo(px - ux * 4, py - uy * 4); c.lineTo(px - ux * 8 + uy * 8, py - uy * 8 - ux * 8); c.closePath(); c.fill(); c.stroke();
-  }
-
-  bigMapTap(e) {
-    e.preventDefault(); e.stopPropagation();
-    const g = this.game, L = this.bigMapLayout();
-    const r = this.el.bigCanvas.getBoundingClientRect();
-    const x = -(e.clientX - r.left - L.ox) / L.sc, z = -(e.clientY - r.top - L.oy) / L.sc;
-    if (x < MAP.x0 || x > MAP.x1 || z < MAP.z0 || z > MAP.z1) return;
-    if (g.waypoint && Math.hypot(g.waypoint.x - x, g.waypoint.z - z) < 14) g.waypoint = null;
-    else g.waypoint = { x, z };
-    this.routeT = 0;
-    this.drawBigMap();
   }
 
   drawCompass() {

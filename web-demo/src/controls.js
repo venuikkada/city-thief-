@@ -40,6 +40,7 @@ export class Controls {
       ['btn-color', 'color'], ['btn-dance', 'dance'], ['btn-bomb', 'bomb'],
       ['btn-talk', 'talk'], ['btn-rob', 'rob'], ['btn-buy', 'buy'], ['btn-push', 'push'], ['btn-hire', 'hire'], ['btn-photo', 'photo'],
       ['btn-mstart', 'mstart'],   // v10.3: START MISSION at the orange M
+      ['btn-pcard', 'mstart'],    // v12: the safehouse card (BUY / REST)
       ['btn-special', 'special', true],   // v11: the mission's own action (FLASH, SPRAY, JUMP, PULL...) - Q on a PC
     ];
     for (const [id, name, held, look] of buttons) this.button(id, name, !!held, !!look);
