@@ -36,6 +36,7 @@ import { Cylinders, Bombs } from './stunts.js';
 import { Ambience } from './ambience.js';
 import { Voice } from './voice.js';
 import { LayoutEditor, applyLayout } from './layout.js';
+import { inNavapur, TOWNS } from './geo.js';
 import { LANGS, setLang, getLang, t as tr, applyLanguage, howGuide, howLine } from './i18n.js';
 import { FreeWorld } from './freeworld.js';
 import { Streamer } from './stream.js';
@@ -64,7 +65,9 @@ import { dist, yawOf } from './util.js';
 // ---------- Settings + quality ----------
 const SETTINGS_KEY = 'cityThief.settings.v1';
 const isTouch = matchMedia('(pointer: coarse)').matches;
-const DEFAULTS = { look: 1, aim: 0.6, btn: 1, invert: false, sound: true, music: true, voice: true, diff: 1, gfx: null, assist: isTouch, drive: 'buttons', v: 5, time: 'live', vib: true, lefty: false, keymap: {} };
+// v13: the towns outside Navapur (for the footstep and echo place) - their streets plus a margin.
+const TOWN_BOX = Object.values(TOWNS).map((t) => [Math.min(...t.xs) - 30, Math.max(...t.xs) + 30, Math.min(...t.zs) - 30, Math.max(...t.zs) + 30]);
+const DEFAULTS = { look: 1, aim: 0.6, btn: 1, invert: false, sound: true, music: true, voice: true, diff: 1, gfx: null, assist: isTouch, drive: 'buttons', v: 5, time: 'live', vib: true, lefty: false, keymap: {}, volMaster: 1, volSfx: 1, volMusic: 1, volVoice: 1 };
 function loadSettings() {
   try { return Object.assign({ ...DEFAULTS }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); }
   catch (e) { return { ...DEFAULTS }; }
@@ -455,7 +458,7 @@ class Game {
     const P = this.player, cam = this.camera.position;
     const dc = dist(cam.x, cam.z, x, z);
     this.camera3p.shake(Math.max(0, 1.2 - dc / 40));
-    this.audio.explosion(Math.max(0.15, 1 - dc / 120));
+    this.audio.explosion(Math.max(0.15, 1 - dc / 120), this.audio.spot(x, z, 120));
     if (dc < 45) this.vibrate(60 + 110 * (1 - dc / 45), 0.4 + 0.6 * (1 - dc / 45));   // v13
     if (dc < 35 && this.mode === 'play') this.slowmo(0.7, 0.4);
     if (P.inCar && this.driving.car === source) { P.health = 0; P.die(x, z - 1); }
@@ -1068,9 +1071,28 @@ class Game {
     if (this.audio.enabled) this.audio.setMuted(!settings.sound);
     if (this.music) this.music.setEnabled(!!settings.music);
     if (this.voice) { this.voice.enabled = settings.voice !== false; if (!this.voice.enabled) this.voice.stop(); }
+    // v13: volume sliders (main, effects, music + radio, voices)
+    this.audio.setVolumes({ master: Number(settings.volMaster ?? 1), sfx: Number(settings.volSfx ?? 1), music: Number(settings.volMusic ?? 1) });
+    this.settingsVolume = Number(settings.volVoice ?? 1);
+    try { if (this.voice && this.voice.native && this.voice.native.setVolume) this.voice.native.setVolume(this.settingsVolume); } catch (e) { /* old app */ }
     // v13: left-handed layout, re-bound keys
     this.controls.lefty = !!settings.lefty; document.body.classList.toggle('lefty', !!settings.lefty);
     this.controls.keymap = settings.keymap || {};
+  }
+
+  // v13: what is under his feet (footstep sounds) - or, with place = true, 'city' / 'open' for the echo.
+  groundKind(x, z, plat, place = false) {
+    if (plat) return plat.move ? 'metal' : 'hard';
+    const town = inNavapur(x, z) || TOWN_BOX.some((b) => x > b[0] && x < b[1] && z > b[2] && z < b[3]);
+    if (place) return town ? 'city' : 'open';
+    if (this.player.y > 1.2) return 'hard';
+    let kind = null;
+    for (const r of this.world.mapRects || []) {
+      if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue;
+      if (r.kind === 'park' || r.kind === 'dirt' || r.kind === 'sand') return r.kind === 'park' ? 'grass' : r.kind;
+      kind = 'hard';
+    }
+    return kind || (town ? 'hard' : 'grass');
   }
 
   // v13: a short buzz (phone) or rumble (gamepad) - hits, crashes, blasts. ms: how long; k: 0..1 strength.
@@ -1304,6 +1326,9 @@ class Game {
     let siren = Infinity;
     for (const p of this.policeCars) if (p.pursuing) siren = Math.min(siren, dist(p.x, p.z, P.x, P.z));
     this.audio.update(siren);
+    { const e = this.camera.matrixWorld.elements, c = this.camera.position; this.audio.listen(c.x, c.z, -e[8], -e[10], e[0], e[2]); }   // v13: 3D sound
+    this.placeT = (this.placeT || 0) - dt;
+    if (this.placeT <= 0) { this.placeT = 0.5; this.audio.setPlace(this.indoors ? 'inside' : this.groundKind(P.x, P.z, null, true)); }
     this.ambience.update(dt);
     const D = this.dispatch, heat = D.stars && !D.lullOn ? (D.responding ? 1 : 2) : 0;   // on the way: tense; the breather: calm
     const mLevel = this.mission ? Math.max(this.mission.music ?? 1, heat) : heat;
@@ -1502,6 +1527,7 @@ function openSettings(from) {
   $('set-assist').checked = !!settings.assist; $('set-drive').value = settings.drive; $('set-music').checked = !!settings.music;
   $('set-voice').checked = settings.voice !== false;
   $('set-vib').checked = settings.vib !== false; $('set-lefty').checked = !!settings.lefty;
+  $('set-vmaster').value = settings.volMaster ?? 1; $('set-vsfx').value = settings.volSfx ?? 1; $('set-vmusic').value = settings.volMusic ?? 1; $('set-vvoice').value = settings.volVoice ?? 1;
   game.showScreen('settings-screen');
 }
 function saveSettings() {
@@ -1510,6 +1536,7 @@ function saveSettings() {
   settings.assist = $('set-assist').checked; settings.drive = $('set-drive').value; settings.music = $('set-music').checked;
   settings.voice = $('set-voice').checked;
   settings.vib = $('set-vib').checked; settings.lefty = $('set-lefty').checked;
+  settings.volMaster = Number($('set-vmaster').value); settings.volSfx = Number($('set-vsfx').value); settings.volMusic = Number($('set-vmusic').value); settings.volVoice = Number($('set-vvoice').value);
   const gfxSel = $('set-gfx').value, gfx = gfxSel === 'auto' ? autoQuality : gfxSel;
   const gfxChanged = gfx !== quality;
   settings.gfx = gfxSel === 'auto' ? null : gfxSel;
@@ -1519,7 +1546,7 @@ function saveSettings() {
   game.applySettings();
   if (gfxChanged) location.href = location.pathname;   // new graphics level needs a reload
 }
-for (const id of ['set-look', 'set-aim', 'set-btn', 'set-invert', 'set-sound', 'set-diff', 'set-assist', 'set-drive', 'set-music', 'set-voice', 'set-fps', 'set-vib', 'set-lefty']) $(id).addEventListener('change', saveSettings);
+for (const id of ['set-look', 'set-aim', 'set-btn', 'set-invert', 'set-sound', 'set-diff', 'set-assist', 'set-drive', 'set-music', 'set-voice', 'set-fps', 'set-vib', 'set-lefty', 'set-vmaster', 'set-vsfx', 'set-vmusic', 'set-vvoice']) $(id).addEventListener('change', saveSettings);
 // v13: PC KEYS - change any key (tap the key, press the new one; the two keys swap jobs, nothing is lost).
 const KEY_ACTIONS = [['Move forward / gas', 'w'], ['Move back / brake', 's'], ['Move left', 'a'], ['Move right', 'd'], ['Sprint / nitro', 'shift'],
   ['Jump / handbrake', ' '], ['Climb', 'l'], ['Crouch', 'c'], ['Reload', 'r'], ['Switch gun', 'q'], ['Get in / out', 'e'], ['Pick up', 'g'],
@@ -1574,10 +1601,10 @@ window.__wakeAudio = wakeAudio;   // the Android app calls it after the phone's 
 $('btn-testsound').addEventListener('click', () => {
   const A = game.audio;
   A.start(); A.wake();
-  if (A.master) A.master.gain.value = 0.95;
+  A.setMuted(false);
   A.gunshot('pistol', 1);
   setTimeout(() => A.footstep(0.4, 'hard', false), 450); setTimeout(() => A.footstep(0.4, 'hard', false), 800); setTimeout(() => A.horn(1, true), 1200);
-  setTimeout(() => { if (A.master) A.master.gain.value = !settings.sound || game.mode === 'paused' ? 0 : 0.95; }, 2400);
+  setTimeout(() => { A.setMuted(!settings.sound || game.mode === 'paused'); }, 2400);
   const st = A.ctx ? A.ctx.state : 'none';
   $('testsound-note').textContent = !settings.sound ? 'SOUND is OFF above - turn it ON.' : st === 'running' ? 'Playing: a gunshot, footsteps, a horn. Nothing? Turn up the phone\'s MEDIA volume.' : 'The phone paused the sound - tap TEST SOUND again.';
 });

@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private TextToSpeech tts;
     private boolean ttsReady = false, ttsFailed = false;
+    private float ttsVol = 1f;   // v13: the game's voice volume slider
     // v11.4: a line the game said before the voice engine was ready (it used to be dropped)
     private String pendText = null, pendTag = null; private float pendPitch = 1f, pendRate = 1f; private int pendId = 0, pendFemale = 0;
     private Voice maleVoice, femaleVoice;
@@ -210,7 +211,8 @@ public class MainActivity extends Activity {
     private void say(String text, float pitch, float rate, int id) {
         tts.setPitch(Math.max(0.5f, Math.min(2f, pitch)));
         tts.setSpeechRate(Math.max(0.5f, Math.min(2f, rate)));
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u" + id);
+        Bundle p = new Bundle(); p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, ttsVol);
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, "u" + id);
     }
 
     private void done(final String id) {
@@ -224,6 +226,8 @@ public class MainActivity extends Activity {
     /** The game calls this to speak: window.AndroidTTS.speak(text, pitch, rate, id, female) in Indian English,
      *  speak2(text, pitch, rate, id, female, "te-IN") in another language. */
     public class TtsBridge {
+        @JavascriptInterface
+        public void setVolume(float v) { ttsVol = Math.max(0f, Math.min(1f, v)); }
         @JavascriptInterface
         public void speak(String text, float pitch, float rate, int id, int female) {
             if (!ttsReady || tts == null) { if (!ttsFailed) { pendText = text; pendTag = "en-IN"; pendPitch = pitch; pendRate = rate; pendId = id; pendFemale = female; } else done("u" + id); return; }

@@ -36,8 +36,8 @@ export class Music {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.ratio.value = 3.5;
     this.bus = ctx.createGain();
-    this.bus.connect(comp).connect(this.out).connect(A.master);
-    this.sfx = ctx.createGain(); this.sfx.gain.value = 0.7; this.sfx.connect(A.master);
+    this.bus.connect(comp).connect(this.out).connect(A.musicBus || A.master);   // v13: the music volume slider
+    this.sfx = ctx.createGain(); this.sfx.gain.value = 0.7; this.sfx.connect(A.musicBus || A.master);
     // Drone: two soft saws (D + A) through a slow-moving filter.
     this.drone = ctx.createGain(); this.drone.gain.value = 0;
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520; f.Q.value = 1.1;   // v10.4: less buzzy

@@ -1009,7 +1009,7 @@ export class Officer {
     const end = muzzle.clone().addScaledVector(dir, Math.min(res.t, 60));
     g.fx.muzzle(muzzle);
     g.fx.tracer(muzzle, end, 0.8);
-    g.audio.gunshot(this.weapon, Math.max(0, 1 - dist(this.x, this.z, g.camera.position.x, g.camera.position.z) / 70));
+    g.audio.gunshot(this.weapon, Math.max(0, 1 - dist(this.x, this.z, g.camera.position.x, g.camera.position.z) / 70), g.audio.spot(this.x, this.z, 70));   // v13: from where he stands
     const dmg = { smg: 5 + Math.random() * 2, rifle: 10 + Math.random() * 4, shotgun: 16 + Math.random() * 6 }[this.weapon] || 6 + Math.random() * 3;
     if (res.hit && hit) { P.takeDamage(dmg * this.dmgMul, this.x, this.z, this.gang ? 'gang' : 'police'); if (g.mission) g.mission.stats.hurt = (g.mission.stats.hurt || 0) + dmg; }
     else if (res.t < 60) g.fx.impact(end, dir.clone().negate(), false);

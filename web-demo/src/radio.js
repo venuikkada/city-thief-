@@ -57,7 +57,7 @@ export class Radio extends Music {
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 7000;
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 4;
     this.bus = ctx.createGain();
-    this.bus.connect(hp).connect(pk).connect(lp).connect(comp).connect(this.out).connect(A.master);
+    this.bus.connect(hp).connect(pk).connect(lp).connect(comp).connect(this.out).connect(A.musicBus || A.master);
     this.sfx = ctx.createGain(); this.sfx.gain.value = 0.5; this.sfx.connect(this.out);
     // Tanpura drone for Raag Radio (Sa - Pa - Sa'), only heard on that station.
     this.drone = ctx.createGain(); this.drone.gain.value = 0;
@@ -115,7 +115,7 @@ export class Radio extends Music {
     const ctx = this.ctx, t = ctx.currentTime, n = ctx.createBufferSource(); n.buffer = this.audio.noiseBuf;
     const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2; f.frequency.setValueAtTime(600, t); f.frequency.exponentialRampToValueAtTime(3200, t + 0.3);
     const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.09, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.35);
-    n.connect(f).connect(g).connect(this.audio.master); n.start(t, Math.random()); n.stop(t + 0.4);
+    n.connect(f).connect(g).connect(this.audio.musicBus || this.audio.master); n.start(t, Math.random()); n.stop(t + 0.4);
   }
 
   play(s, t) {

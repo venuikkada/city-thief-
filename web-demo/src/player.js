@@ -482,7 +482,7 @@ export class Player {
       this.stepDist = (this.stepDist || 0) + sp * dt;
       if (this.stepDist > this.stride) {
         this.stepDist -= this.stride;
-        const surface = this.z < -238 ? (this.y < -0.5 ? 'water' : 'sand') : 'hard';
+        const surface = this.z < -238 ? (this.y < -0.5 ? 'water' : 'sand') : g.indoors ? 'hard' : g.groundKind(this.x, this.z, this.plat);   // v13: grass, dirt, metal too
         g.audio.footstep(0.18 + sp * 0.05, surface === 'hard' && g.indoors ? 'tile' : surface, sp > 4.5);   // real steps: stone, shop tiles, sand, water; running steps
       }
     }

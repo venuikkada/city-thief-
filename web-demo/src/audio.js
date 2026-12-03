@@ -125,7 +125,7 @@ export class GameAudio {
     const g = ctx.createGain(); g.gain.value = o.vol ?? 1; node.connect(g); node = g;
     if (o.pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(o.pan, -1, 1); node.connect(p); node = p; }
     node.connect(o.dest || this.master);
-    if (o.wet && this.reverbIn) { const sg = ctx.createGain(); sg.gain.value = o.wet; g.connect(sg).connect(this.reverbIn); }
+    if (o.wet && this.reverbIn) { const sg = ctx.createGain(); sg.gain.value = o.wet * (this.wetK ?? 1); g.connect(sg).connect(this.reverbIn); }   // v13: more echo between buildings, less in open country
     src.start(t);
     return { src, g };
   }
@@ -186,7 +186,11 @@ export class GameAudio {
     const hp = this.hpf = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 38; hp.Q.value = 0.7;
     const lim = this.limiter = ctx.createDynamicsCompressor();
     lim.threshold.value = -6; lim.knee.value = 3; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.15;
-    this.master.connect(hp).connect(lim).connect(ctx.destination);
+    // v13: effects (master) and music go through their own volume knobs, then one main volume (Settings sliders).
+    this.main = ctx.createGain(); this.musicBus = ctx.createGain();
+    this.master.connect(this.main); this.musicBus.connect(this.main);
+    this.main.connect(hp).connect(lim).connect(ctx.destination);
+    this.setVolumes(this.vols);
 
     // City rumble: filtered noise.
     const len = ctx.sampleRate * 2;
@@ -309,14 +313,16 @@ export class GameAudio {
 
   // Each gun has its own real recording. volume < 1 = further away: duller, more echo, plus the
   // sound of a far-off shot. Fast guns cut off the tail of their previous shot (so bursts stay clean).
-  gunshot(type, volume = 1) {
+  // s: where the shot is (spot() - left / right, duller from behind); none = his own gun.
+  gunshot(type, volume = 1, s = null) {
     const name = GUN_SAMPLE[type] || 'gun_pistol';
     if (this.has(name) && volume > 0.02) {
       const now = this.ctx.currentTime, far = volume < 0.5, prev = this.lastShot[name];
       if (prev && now - prev.t < 0.3) prev.v.g.gain.setTargetAtTime(0, now, 0.025);
-      const v = this.play(name, { vol: (GUN_VOL[type] || 0.8) * (far ? 0.45 + volume * 0.5 : volume), lp: far ? 1600 + volume * 6000 : null, wet: far ? 0.45 : 0.22, vary: 0.05 });
+      const pan = s ? s.pan : 0, lp0 = far ? 1600 + volume * 6000 : 0, lp = s && s.lp ? (lp0 ? Math.min(lp0, s.lp) : s.lp) : lp0;
+      const v = this.play(name, { vol: (GUN_VOL[type] || 0.8) * (far ? 0.45 + volume * 0.5 : volume), lp: lp || null, wet: far ? 0.45 : 0.22, vary: 0.05, pan });
       if (v) this.lastShot[name] = { v, t: now };
-      if (far) this.play('gun_far', { vol: 0.55 * volume + 0.1, wet: 0.35, vary: 0.08 });
+      if (far) this.play('gun_far', { vol: 0.55 * volume + 0.1, wet: 0.35, vary: 0.08, pan: pan * 0.7 });
       else this.thump(0.14 * volume * (type === 'smg' ? 0.6 : 1), type === 'shotgun' || type === 'sniper' ? 62 : 78, 0.12);   // a little more punch (felt in headphones)
       this.duck(far ? 0.2 * volume + 0.05 : 0.45, far ? 0.5 : 0.9);
       return;
@@ -415,8 +421,12 @@ export class GameAudio {
   // One footstep (a real step on stone, tiles, sand or water; running steps are their own recording).
   footstep(volume, surface = 'hard', run = false) {
     if (!this.enabled) return;
-    const name = surface === 'sand' ? 'step_sand' : surface === 'water' ? 'step_water' : surface === 'tile' ? 'step_tile' : run ? 'step_run' : 'step_hard';
-    if (this.play(name, { vol: Math.min(1, volume * (surface === 'sand' ? 3.2 : 2.8)), vary: 0.1 })) return;   // v11.4: clearly louder footsteps on a phone
+    // v13: also grass (fields, parks), dirt (village roads) and metal (train roof, ferry deck: the step plus a light ring).
+    const soft = surface === 'grass' || surface === 'dirt';
+    const name = surface === 'sand' || soft ? 'step_sand' : surface === 'water' ? 'step_water' : surface === 'tile' ? 'step_tile' : run ? 'step_run' : 'step_hard';
+    const rate = surface === 'grass' ? 1.3 : surface === 'dirt' ? 0.82 : 1, lp = surface === 'grass' ? 2600 : null;
+    if (surface === 'metal') this.clang(volume);
+    if (this.play(name, { vol: Math.min(1, volume * (surface === 'sand' ? 3.2 : surface === 'grass' ? 2.3 : 2.8)), vary: 0.1, rate, lp })) return;   // v11.4: clearly louder footsteps on a phone
     const ctx = this.ctx, t = ctx.currentTime;
     const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
     const f = ctx.createBiquadFilter();
@@ -432,12 +442,13 @@ export class GameAudio {
   }
 
   // Big BOOM: deep thump + rumbling noise.
-  explosion(volume = 1) {
+  explosion(volume = 1, s = null) {
     if (!this.enabled) return;
     this.duck(Math.min(0.7, 0.3 + 0.4 * volume), 2.2);
     if (this.has('expl_big')) {
-      this.play(Math.random() < 0.6 ? 'expl_big' : 'expl_bomb', { vol: Math.min(1, 0.95 * volume), vary: 0.1, wet: 0.35 });
-      this.play('expl_small', { vol: 0.6 * volume, vary: 0.1 });   // the close, sharp crack on top
+      const pan = s ? s.pan * 0.8 : 0, lp = s && s.lp ? s.lp + 2000 : null;
+      this.play(Math.random() < 0.6 ? 'expl_big' : 'expl_bomb', { vol: Math.min(1, 0.95 * volume), vary: 0.1, wet: 0.35, pan, lp });
+      this.play('expl_small', { vol: 0.6 * volume, vary: 0.1, pan, lp });   // the close, sharp crack on top
       return;
     }
     this.burst(0.9 * volume, 2400, 60, 1.4);
@@ -645,9 +656,47 @@ export class GameAudio {
     }
   }
 
+  // v13: Settings volume sliders (0..1): master = everything, sfx = effects, music = music + car radio.
+  setVolumes(v) {
+    this.vols = v || this.vols || { master: 1, sfx: 1, music: 1 };
+    if (!this.ctx || !this.main) return;
+    const V = this.vols, t = this.ctx.currentTime;
+    this.main.gain.setTargetAtTime(this.muted ? 0 : (V.master ?? 1), t, 0.03);
+    this.master.gain.setTargetAtTime(MASTER * (V.sfx ?? 1), t, 0.03);
+    this.musicBus.gain.setTargetAtTime(MASTER * (V.music ?? 1), t, 0.03);
+  }
+  // v13: 3D sound. main.js says where the camera is and which way it looks (forward and right, on the ground);
+  // spot(x, z) gives a sound there its volume (by distance), left / right, and a duller tone from behind.
+  listen(x, z, fx, fz, rx, rz) {
+    const lf = Math.hypot(fx, fz) || 1, lr = Math.hypot(rx, rz) || 1;
+    this.ear = { x, z, fx: fx / lf, fz: fz / lf, rx: rx / lr, rz: rz / lr };
+  }
+  spot(x, z, range = 80) {
+    const E = this.ear;
+    if (!E) return { v: 1, pan: 0, lp: 0 };
+    const dx = x - E.x, dz = z - E.z, d = Math.hypot(dx, dz), v = Math.max(0, 1 - d / range);
+    if (d < 1) return { v, pan: 0, lp: 0 };
+    const front = (dx * E.fx + dz * E.fz) / d, side = (dx * E.rx + dz * E.rz) / d;
+    return { v, pan: side * Math.min(1, d / 5) * 0.8, lp: front < -0.25 ? 2600 + 7000 * (1 + front) : 0 };
+  }
+  // Where he is: 'city' (echo off the buildings), 'open' (fields, beach, sea: little echo), 'inside' (a room).
+  setPlace(kind) { this.place = kind; this.wetK = kind === 'open' ? 0.4 : kind === 'inside' ? 1.3 : 1; }
+  // A light metallic ring on top of a footstep.
+  clang(volume) {
+    if (!this.enabled || !this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    for (const [f, a] of [[1230, 1], [1870, 0.6], [2990, 0.35]]) {
+      const o = ctx.createOscillator(); o.frequency.value = f * (0.96 + Math.random() * 0.08);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(Math.min(0.2, volume * 0.22) * a, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+      o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.2);
+    }
+  }
+
   setMuted(muted) {
     this.muted = !!muted;
-    if (this.master) this.master.gain.value = muted ? 0 : MASTER;
+    if (this.main) this.main.gain.value = muted ? 0 : (this.vols ? this.vols.master ?? 1 : 1);
+    else if (this.master) this.master.gain.value = muted ? 0 : MASTER;
     if (!muted) this.wake();   // v10.7: back to the game = the sound is awake
   }
 }

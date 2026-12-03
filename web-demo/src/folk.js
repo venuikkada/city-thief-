@@ -5,11 +5,41 @@
 // panic (fear spreads from person to person). Anyone (or any car) stuck for 5 seconds finds a new way;
 // still stuck 5 seconds later, they quietly respawn somewhere out of sight.
 import { dist, pick } from './util.js';
+import { getLang } from './i18n.js';
 
 export const MOODS = ['friendly', 'grumpy', 'nervous', 'gossip', 'tough'];
 export const MOOD_LABEL = { friendly: 'Friendly', grumpy: 'Grumpy', nervous: 'Nervous', gossip: 'Gossip', tough: 'Tough' };
 const PACE = { friendly: 0.95, grumpy: 1.05, nervous: 1.15, gossip: 0.85, tough: 1.0 };   // nervous people hurry, gossips stroll
 const BUBBLE = { hello: 'happy', bump: 'angry', car: 'angry', push: 'angry', scared: 'alarm', witness: 'alarm' };
+
+// v13: street talk in HINDI and TELUGU (written and spoken in that language when it is the game language;
+// one language only in speech - English mode keeps the Hinglish lines above).
+const LOCAL = {
+  hi: {
+    hello: ['नमस्ते भैया! कैसे हो?', 'अरे वाह, आज तो हीरो लग रहे हो!', 'सब बढ़िया?', 'आओ आओ, क्या हाल है?', 'चाय पी ली भाई?'],
+    chat: ['कल मेला है, ज़रूर आना।', 'इस शहर के लोग दिल के अच्छे हैं, बस ट्रैफ़िक खराब है।', 'सागरपेट की मछली कभी खाई? एकदम ताज़ा!',
+      'थक गए हो तो चाय पी लो, सब ठीक हो जाएगा।', 'बारिश में पकौड़े और चाय, इससे अच्छा कुछ नहीं।', 'राजगढ़ का किला देखा? ऊपर से पूरा शहर दिखता है।'],
+    bump: ['अरे, देख के चल भाई!', 'संभल के!', 'इतनी जल्दी क्या है भाई?', 'कोई बात नहीं, ध्यान से!'],
+    car: ['अरे, देख के चलाओ भाई!', 'धीरे चलाओ, बच्चे खेल रहे हैं!', 'भाई, ये फ़ुटपाथ है, सड़क नहीं!', 'अरे बाप रे! बाल बाल बचे!', 'हीरो, स्पीड थोड़ी कम!'],
+    push: ['अरे! धक्का क्यों दे रहे हो?', 'ऐसा मत करो भाई, बुरा लगता है।', 'तमीज़ से रहो!'],
+    scared: ['बचाओ! बचाओ!', 'भागो! गोली चल रही है!', 'हे भगवान!', 'सब भागो यहाँ से!'],
+    witness: ['पुलिस को फ़ोन करो!', 'मैंने सब देखा है!', 'चोर! पकड़ो उसे!'],
+    rain: ['बारिश आ गई, जल्दी अंदर चलो!', 'ये बारिश तो रुकने वाली नहीं।', 'छाता तो घर पे ही रह गया!'],
+    night: ['अंधेरा हो गया, अब घर चलना चाहिए।', 'रात को संभल के रहना।', 'इतनी रात को यहाँ क्या कर रहे हो?'],
+  },
+  te: {
+    hello: ['నమస్కారం అన్నా! ఎలా ఉన్నారు?', 'ఏంటి అన్నా, బాగున్నావా?', 'హలో! అంతా బాగేనా?', 'రండి రండి, ఏం సంగతి?', 'టీ తాగారా అన్నా?'],
+    chat: ['రేపు జాతర ఉంది, తప్పకుండా రండి.', 'ఈ ఊరి జనం మంచోళ్ళు, ట్రాఫిక్ ఒక్కటే కష్టం.', 'సాగర్‌పేట్ చేపలు తిన్నారా? చాలా ఫ్రెష్!',
+      'అలసిపోతే ఒక టీ తాగండి, అంతా సెట్ అవుతుంది.', 'వర్షంలో మిర్చి బజ్జీ, టీ... సూపర్!', 'రాజ్‌గఢ్ కోట చూశారా? పైనుంచి ఊరంతా కనిపిస్తుంది.'],
+    bump: ['అరే, చూసి నడువు అన్నా!', 'జాగ్రత్త! మెల్లగా!', 'ఏంటి అంత తొందర?', 'పర్వాలేదు, చూసుకో.'],
+    car: ['అరే! చూసి నడుపు!', 'మెల్లగా పో అన్నా, పిల్లలు ఉన్నారు!', 'ఇది ఫుట్‌పాత్, రోడ్డు కాదు!', 'అమ్మో! బతికిపోయాను!', 'స్పీడ్ తగ్గించు హీరో!'],
+    push: ['ఏయ్! ఎందుకు తోస్తున్నావ్?', 'ఇలా చేయకు అన్నా.', 'మర్యాదగా ఉండు!'],
+    scared: ['అమ్మో! పారిపోండి!', 'కాపాడండి! కాపాడండి!', 'తుపాకీ! అందరూ పారిపోండి!', 'దేవుడా, రక్షించు!'],
+    witness: ['పోలీసులకి ఫోన్ చేయండి!', 'నేను అంతా చూశాను!', 'దొంగ! పట్టుకోండి!'],
+    rain: ['వర్షం వస్తోంది, త్వరగా లోపలికి రండి!', 'ఈ వాన ఆగేలా లేదు.', 'గొడుగు ఇంట్లోనే మర్చిపోయాను!'],
+    night: ['చీకటి పడింది, ఇంటికి వెళ్ళాలి.', 'రాత్రి జాగ్రత్తగా ఉండండి.', 'ఈ టైంలో ఇక్కడ ఏం చేస్తున్నారు?'],
+  },
+};
 
 // Pick a personality (gossips are aunties and uncles, tough guys are young).
 export function moodFor(h, age) {
@@ -163,10 +193,13 @@ export class Folk {
     if (!ix || !p || p.dead || p.removed) return false;
     if (!force && this.sayT > 0) return false;
     if (dist(p.x, p.z, g.player.x, g.player.z) > 30) return false;   // too far away to hear
-    const text = lineFor(p, this.profile(p).mood, kind);
-    if (!text) return false;
+    const en = lineFor(p, this.profile(p).mood, kind);
+    if (!en) return false;
+    const lang = getLang(), loc = LOCAL[lang] && LOCAL[lang][kind];   // v13: Hindi / Telugu street talk
+    let text = en;
+    if (loc) { text = pick(loc); if (text === p.lastLine && loc.length > 1) text = loc[(loc.indexOf(text) + 1) % loc.length]; }
     p.lastLine = text;
-    ix.speak(p, text, BUBBLE[kind] || '', { lang: 'en', en: text });
+    ix.speak(p, text, BUBBLE[kind] || '', { lang: loc ? lang : 'en', en });
     this.sayT = force ? 0.7 : 1.3; this.stats.lines++;
     return true;
   }
