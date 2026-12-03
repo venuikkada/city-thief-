@@ -947,9 +947,10 @@ const V12 = { bike: buildBike, scooter: buildScooter, policejeep: buildJeep, fir
 
 // ---------- One shared material per paint colour (lights, glass, chrome are in the vertex data) ----------
 const paintCache = new Map();
-function carMaterial(hex) {
+export function carMaterial(hex) {
   if (paintCache.has(hex)) return paintCache.get(hex);
   const m = new THREE.MeshPhysicalMaterial({ color: hex, vertexColors: true, metalness: 0.45, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05 });
+  m.userData.paint = hex;   // v12: Ravi's garage resprays a car by swapping its paint materials
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uCarGlow = CAR_GLOW;
     sh.vertexShader = 'attribute vec4 pbr;\nvarying vec4 vPbr;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPbr = pbr;');
