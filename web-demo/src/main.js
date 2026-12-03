@@ -165,6 +165,7 @@ class Game {
     this.railway = new Railway(this, this.regions);   // v12: the train (Sagarpet - Navapur North - Rajgarh)
     this.atmo = new Atmosphere(this, this.skyDome);
     this.nav = new NavGrid(this.world, -282, -300, 282, 282);
+    const navFrom = this.world.buildings.length;
     this.pedLoops = buildLoops();   // v12: + the town blocks of Sagarpet and Rajgarh
     this.waypoint = null;
 
@@ -272,6 +273,8 @@ class Game {
     this.free = new FreeWorld(this);   // v10.3: the next mission waits in the city (orange M)
     this.places = new Places(this);    // v12: safehouses (buy, rest, fast travel)
     try { this.side = new Side(this); } catch (e) { console.warn('side', e); this.side = null; }   // v12 phase 5: things to do
+    this.nav.addSolids(this.world, navFrom);   // (the safehouses, carts, stalls and mela came after the walking grid)
+    this.nav.blockWater(this.world);
 
     this.applySettings();
     applyLayout();
@@ -1572,7 +1575,7 @@ $('btn-skip').addEventListener('click', () => { if (game.intro) game.intro.skip(
 const SITE_URL = 'https://worldly-mediumturquoise-anteater-68.hostingersite.com';
 const PLAY_URL = /^https?:$/.test(location.protocol) && !/appassets|localhost/.test(location.host) ? location.origin : SITE_URL;
 const waLink = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
-$('btn-feedback').href = waLink(`CITY THIEF feedback (v11.6)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
+$('btn-feedback').href = waLink(`CITY THIEF feedback (v12.0)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
 $('btn-share').href = waLink(`Play CITY THIEF - a free 3D Indian crime game by Venu Brushwood. 76 missions, police chases, walk into any shop. No download needed: ${PLAY_URL}`);
 
 // ---------- App: install, full screen, offline (v8) ----------

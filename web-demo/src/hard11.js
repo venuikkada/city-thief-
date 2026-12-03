@@ -111,6 +111,15 @@ export function failTip(reason) {
 }
 
 // ---------- Small helpers ----------
+// v12: can a person stand here? (not deep water, and the walls do not push them more than a step away)
+const standable = (g, x, z) => {
+  const W = g.world;
+  if (W.isDeepWater && W.isDeepWater(x, z, 1)) return false;
+  if (!g.nav.spawnOk(g.nav.idx(x, z))) return false;
+  const o = { x, z, y: W.groundAt(x, z) };
+  for (let i = 0; i < 6; i++) W.resolveCircle(o, g.player.radius || 0.35, 0);
+  return Math.hypot(o.x - x, o.z - z) < 0.8;
+};
 const free = (g, x, z) => { const n = g.nav; for (let r = 0; r < 12; r += 1.5) for (let k = 0; k < 12; k++) { const a = (k / 12) * PI * 2, qx = x + Math.cos(a) * r, qz = z + Math.sin(a) * r; if (n.spawnOk(n.idx(qx, qz))) return { x: qx, z: qz }; } return { x, z }; };
 function ringAround(g, cx, cz, r0, r1, n) {
   const out = [];
@@ -355,7 +364,12 @@ function fakeLootStep(A) {
       const P = g.player, ch = m.hard.ch;
       spots = [];
       for (let k = 0; k < 3; k++) {
-        const a = (k / 3) * PI * 2 + Math.random(), r = 35 + Math.random() * 35, q = free(g, P.x + Math.cos(a) * r, P.z + Math.sin(a) * r);
+        let q = null;
+        for (let tries = 0; tries < 12 && !q; tries++) {   // v12: only where a person can stand (not in the sea, not inside a cart or stall)
+          const a = (k / 3) * PI * 2 + Math.random() + tries * 0.5, r = (tries < 8 ? 35 + Math.random() * 35 : 14 + Math.random() * 10), c = free(g, P.x + Math.cos(a) * r, P.z + Math.sin(a) * r);
+          if (standable(g, c.x, c.z)) q = c;
+        }
+        if (!q) q = { x: P.x + Math.cos(k * 2.1) * 4, z: P.z + Math.sin(k * 2.1) * 4 };
         const box = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.7, 0.7), new THREE.MeshStandardMaterial({ color: 0x7a5530 }));
         box.position.set(q.x, g.world.groundAt(q.x, q.z) + 0.35, q.z); g.scene.add(box); m.track(box);
         spots.push({ x: q.x, z: q.z, done: false, box });

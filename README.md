@@ -167,6 +167,23 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   police rams, spike strips and the "engine dies" twist only bring it down to "badly damaged"; from crash 20 on it
   can burn as before (tested: 23-24 hard crashes even after three explosions beside it). The v11.5 "car breaks
   down" twist no longer drops the car's health (it only kills the engine).
+- **v12.0: a big, living open world (missions are optional - do anything, anytime):**
+  World: Navapur plus Sagarpet (fishing port, lighthouse, fish market), Rajgarh (hill town, old fort, lake
+  palace, airstrip) and the island Kaala Dweep (waterfall, smuggler base, airstrip), joined by the NH-48
+  highway (petrol pump, dhaba, toll plaza), a railway with trains, a sea bridge, villages and countryside.
+  Live day/night clock and weather, a big world map (M) with waypoints, safehouses to buy, rest and fast travel.
+  People have names, jobs, routines and personalities and react to you. New vehicles: motorbikes, scooters,
+  fire engine, police jeep, fishing boats, speedboats, a ferry, helicopters and a small plane.
+  Things to do: jobs (taxi / auto, food delivery, ambulance, fire engine, bus, fishing), races (street, bike,
+  boat, heli rings), 11 unique stunt jumps, 25 golden coconuts on Kaala Dweep and 25 old coins at the Rajgarh
+  fort, the mela (giant wheel, cricket nets, kite fight, balloon shooting), street food that heals, clothes
+  (Style Bazaar), Salim's guns, Ravi Motors (repair, respray - the police lose your car - and nitro), random
+  street events (chain snatcher, goons at a stall, breakdown, baraat) and a phone (TAB / phone button): map,
+  contacts (Ravi sends a car, Salim sends a gun), a to-do list with GPS, settings. The world streams in
+  chunks with simple far models, so it runs on phones (LOW / MEDIUM / HIGH graphics). All 76 missions, saves,
+  controls and money carry over. Fix: the walking grid (police paths on foot, where mission people and hiding
+  spots appear) was almost fully blocked by the new far map edges - now it is right again, and the new carts,
+  stalls, mela and safehouses are part of it (a "fake loot" hiding spot can no longer land inside a cart).
 - **v11.5: HARD missions (5-12 minutes each, tense but fair):** every story mission is now a job in 3 acts,
   and each act can really be failed. ACT 1 THE PLAN: sneak in and take out the lookouts quietly (chapter 5+:
   CCTV cameras too); spotted = ALARM (more guards at the job, the police come sooner; chapter 5+: at once); the

@@ -5,7 +5,7 @@ import { MinHeap } from './traffic.js';
 
 export class NavGrid {
   constructor(world, x0, z0, x1, z1, cell = 1, pad = 0.45) {
-    this.cell = cell; this.x0 = x0; this.z0 = z0;
+    this.cell = cell; this.x0 = x0; this.z0 = z0; this.pad = pad;
     this.w = Math.ceil((x1 - x0) / cell); this.h = Math.ceil((z1 - z0) / cell);
     const n = this.w * this.h;
     this.blocked = new Uint8Array(n);
@@ -23,7 +23,32 @@ export class NavGrid {
     const c = this.cell;
     const i0 = Math.max(0, Math.ceil((x0 - this.x0) / c - 0.5)), i1 = Math.min(this.w - 1, Math.floor((x1 - this.x0) / c - 0.5));
     const j0 = Math.max(0, Math.ceil((z0 - this.z0) / c - 0.5)), j1 = Math.min(this.h - 1, Math.floor((z1 - this.z0) / c - 0.5));
+    if (i1 < i0 || j1 < j0) return;   // v12 fix: a wall wholly off the grid (the far map edges) - a negative end would wrap round and block everything
     for (let j = j0; j <= j1; j++) this.blocked.fill(1, j * this.w + i0, j * this.w + i1 + 1);
+  }
+  // v12: deep water (the sea off the beach) is blocked - people cannot wade in any more. Checked on 4 m tiles
+  // first (corners + middle), then square by square only where a tile is wet.
+  blockWater(world) {
+    if (!world.isDeepWater) return;
+    const S = 4, c = this.cell, wet = (x, z) => world.isDeepWater(x, z, 1);
+    for (let j = 0; j < this.h; j += S) {
+      for (let i = 0; i < this.w; i += S) {
+        const x0 = this.x0 + i * c, z0 = this.z0 + j * c, x1 = x0 + S * c, z1 = z0 + S * c;
+        if (!wet(x0, z0) && !wet(x1, z0) && !wet(x0, z1) && !wet(x1, z1) && !wet((x0 + x1) / 2, (z0 + z1) / 2)) continue;
+        for (let jj = j; jj < Math.min(this.h, j + S); jj++) {
+          for (let ii = i; ii < Math.min(this.w, i + S); ii++) if (wet(this.x0 + (ii + 0.5) * c, this.z0 + (jj + 0.5) * c)) this.blocked[jj * this.w + ii] = 1;
+        }
+      }
+    }
+  }
+  // v12: solids added after the grid was built (safehouses, food carts, shop stalls, the mela) are blocked too.
+  addSolids(world, from) {
+    const pad = this.pad;
+    for (let k = from; k < world.buildings.length; k++) {
+      const b = world.buildings[k];
+      if (b.off || b.i !== undefined || !(b.h >= 0.5)) continue;   // (not the walls of an opened building)
+      this.fillRect(b.x0 - pad, b.z0 - pad, b.x1 + pad, b.z1 + pad);
+    }
   }
 
   // Squares whose middle is inside the rectangle (x0..x1, z0..z1).
