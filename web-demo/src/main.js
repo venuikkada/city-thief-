@@ -13,7 +13,7 @@ import { Player, ThirdPersonCamera } from './player.js';
 import { Controls } from './controls.js';
 import { Hud } from './hud.js';
 import { GameAudio } from './audio.js';
-import { loadCharacters, loadMoreCrowd, setCharacterQuality, CharacterRig } from './characters.js';
+import { loadCharacters, loadMoreCrowd, setCharacterQuality, CharacterRig, LOOK } from './characters.js';
 import { Effects } from './weapons.js';
 import { Driving } from './driving.js';
 import { Platforms } from './platforms.js';
@@ -42,6 +42,7 @@ import { Railway } from './railway.js';
 import { Places } from './places.js';
 import { Side } from './side.js';
 import { Folk } from './folk.js';
+import { Animals } from './animals.js';   // v13: dogs, cows, goats, pigeons, crows
 import { Fleet } from './fleet.js';
 
 // Cinematic colour grade, done inside the normal tone mapping (no extra screen pass, cheap on phones):
@@ -186,6 +187,7 @@ class Game {
     this.rewards = new Rewards(this);
     this.interact = new Interact(this);
     this.folk = new Folk(this);             // v12: personalities, routines, reactions, panic spreading, stuck rule
+    this.animals = new Animals(this);       // v13: street animals (made in code)
     this.fleet = new Fleet(this);           // v12: helicopters, planes, boats, tractors, bikes in fixed places + the ferry
     this.interiors = new Interiors(this);   // walk into any shop or office tower
     this.cylinders = new Cylinders(this); this.cylinders.placeCity();   // red gas cylinders that blow up (v9.5)
@@ -442,6 +444,7 @@ class Game {
 
   // An explosion at (x, z): hurts people and cars around it (cars can blow up in a chain).
   blast(x, z, r, source, byPlayer) {
+    if (this.animals) this.animals.scare(x, z, 60);   // v13: animals run, birds fly up
     const P = this.player, cam = this.camera.position;
     const dc = dist(cam.x, cam.z, x, z);
     this.camera3p.shake(Math.max(0, 1.2 - dc / 40));
@@ -478,6 +481,7 @@ class Game {
 
   // A loud noise (gunshot): guards nearby come running.
   noise(x, z, r) {
+    if (this.animals) this.animals.scare(x, z, r * 1.3);
     for (const o of this.officers) if (o.guard && !o.guard.alerted && !o.dead && dist(o.x, o.z, x, z) < r) o.alert();
   }
 
@@ -1083,12 +1087,14 @@ class Game {
 
   // World that keeps living in every mode (traffic, people, police, effects).
   simulate(dt) {
+    { const P = this.player; LOOK.x = P.x; LOOK.z = P.z; LOOK.y = (P.y || 0) + (P.inCar ? 1.2 : 1.6); LOOK.on = !P.dead; }   // v13: people look at Vikram
     this.network.updateSignals(this.time);
     this.world.update(dt, this.time);
     if (this.regions) this.regions.update(dt);
     if (this.railway) this.railway.update(dt);
     for (const c of this.cars) c.update(dt);
     for (const p of this.peds) p.update(dt);
+    if (this.animals) this.animals.update(dt);
     for (const a of [...this.ambient]) if (!a.sleep) a.update(dt);   // (v12: far street life waits)
     for (const o of [...this.officers]) o.update(dt);
     this.pickups.update(dt);

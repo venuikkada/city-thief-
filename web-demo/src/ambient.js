@@ -67,6 +67,7 @@ export class AmbientPerson {
   takeDamage(amount, byPlayer, fromX = this.x, fromZ = this.z) {
     if (this.dead || this.invincible) return;
     this.health -= amount;
+    if (this.health > 0 && this.rig.hit) this.rig.hit(fromX, fromZ, amount);   // v13: flinch
     if (this.health <= 0) {
       this.dead = true;
       this.rig.die(this.x - fromX, this.z - fromZ);

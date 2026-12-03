@@ -271,6 +271,7 @@ export class Player {
     this.lastHurt = this.game.time;
     this.game.hud.hurt(fromX, fromZ);
     this.game.audio.hurt();
+    if (!this.inCar && this.rig.hit) this.rig.hit(fromX, fromZ, amount);   // v13: flinch
     if (this.health <= 0) this.die(fromX, fromZ);
   }
 

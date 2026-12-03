@@ -16,10 +16,11 @@ const FIRST_CROWD = ['m_kurta', 'f_salwar', 'm_jacket', 'f_purple', 'm_delivery'
 const CORE = ['vikram', 'ravi', 'police', 'swat'];
 
 // Phone-friendly limits: hide people beyond this distance; only close people cast shadows.
-export const LOD = { cull: 95, shadow: 30 };
+export const LOD = { cull: 95, shadow: 30, life: 22 };   // life: v13 head turns / flinches only this close
 export function setCharacterQuality(q) {
   LOD.cull = { low: 50, medium: 70, high: 110 }[q] || 95;
   LOD.shadow = { low: 0, medium: 22, high: 35 }[q] ?? 30;
+  LOD.life = { low: 13, medium: 18, high: 26 }[q] || 22;
 }
 
 let loader = null;
@@ -108,7 +109,45 @@ const BONES = {
 };
 
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
+const _q3 = new THREE.Quaternion(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
+const yawOf = (q) => { _v.set(0, 0, 1).applyQuaternion(q); return Math.atan2(_v.x, _v.z); };
 const UP = new THREE.Vector3(0, 1, 0);
+
+// v13: where Vikram's head is (main.js sets it every frame): people close by turn their heads to look at him.
+export const LOOK = { x: 0, y: 0, z: 0, on: false };
+
+// v13: outfit colours. Every crowd body comes in 4 looks - as made + 3 recoloured outfits - so the 17 bodies
+// give 68 different people. Only the clothes change: skin (warm, medium-saturated colours) is left alone.
+// [hue shift, saturation x, brightness x, hue for grey / white clothes, saturation added to grey clothes]
+const TINTS = [null, [0.33, 1.0, 0.95, 0.6, 0.3], [0.58, 0.9, 1.08, 0.3, 0.22], [0.14, 1.15, 0.8, 0.0, 0.0]];
+export const LOOKS = 4;
+const tinted = new Map();
+const TINT_GLSL = `
+vec3 rgb2hsv13(vec3 c) { vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0); vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r)); float d = q.x - min(q.w, q.y); float e = 1.0e-10;
+  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x); }
+vec3 hsv2rgb13(vec3 c) { vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0); vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+  return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y); }`;
+function tintedMaterial(base, k) {
+  const key = base.uuid + k;
+  if (tinted.has(key)) return tinted.get(key);
+  const m = base.clone(), T = TINTS[k];
+  const u = { a: { value: new THREE.Vector3(T[0], T[1], T[2]) }, b: { value: new THREE.Vector2(T[3], T[4]) } };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTintA = u.a; sh.uniforms.uTintB = u.b;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTintA; uniform vec2 uTintB;' + TINT_GLSL)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      { vec3 srgb = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(1.0 / 2.2)); vec3 h = rgb2hsv13(srgb);
+        float warm = 1.0 - smoothstep(0.1, 0.14, h.x) + smoothstep(0.93, 0.97, h.x);
+        float skin = clamp(warm, 0.0, 1.0) * smoothstep(0.14, 0.24, h.y) * (1.0 - smoothstep(0.62, 0.75, h.y)) * smoothstep(0.14, 0.3, h.z);
+        float grey = 1.0 - smoothstep(0.08, 0.22, h.y);
+        vec3 t = vec3(mix(fract(h.x + uTintA.x), uTintB.x, grey), mix(clamp(h.y * uTintA.y, 0.0, 1.0), uTintB.y * smoothstep(0.1, 0.4, h.z), grey), clamp(h.z * uTintA.z, 0.0, 1.0));
+        diffuseColor.rgb = mix(pow(hsv2rgb13(t), vec3(2.2)), diffuseColor.rgb, skin); }`);
+  };
+  m.customProgramCacheKey = () => 'tint13';
+  tinted.set(key, m);
+  return m;
+}
 
 export class CharacterRig {
   // id: 'vikram' | 'ravi' | 'police' | 'swat' | one of the crowd ids
@@ -122,6 +161,8 @@ export class CharacterRig {
     this.meshes = [];
     this.castsShadow = !!opts.castShadow; this.shadowOn = !this.castsShadow;
     this.model.traverse((o) => { if (o.isMesh) { this.meshes.push(o); o.castShadow = this.castsShadow; } });
+    this.look = opts.look || 0;   // v13: outfit colour (0 = as made)
+    if (this.look) for (const m of this.meshes) if (m.material && /_body$/.test(m.material.name || '')) m.material = tintedMaterial(m.material, this.look);
     this.shadowOn = this.castsShadow;
 
     this.bones = {};
@@ -157,6 +198,9 @@ export class CharacterRig {
     this.crouchW = 0; this.lean = 0; this.twist = 0;
     this.t = Math.random() * 10;
     this.reverse = false;
+    // v13: head turns (looks at Vikram, glances about), flinch when hit, falling body.
+    this.lookYaw = 0; this.lookPitch = 0; this.glanceT = Math.random() * 4; this.glance = 0; this.flinchT = 0; this.mixed = false;
+    this.fallAng = 0; this.fallV = 0; this.settled = false; this.frozen = false;
   }
 
   // Blend idle / walk / run / sprint from the real speed (m/s). crouch 0..1.
@@ -208,6 +252,14 @@ export class CharacterRig {
     for (const a of Object.values(this.actions)) a.setEffectiveWeight(0);
     if (this.actions.idle) this.actions.idle.setEffectiveWeight(1);
     this.fallDir = Math.atan2(pushX, pushZ) - this.root.rotation.y;
+    this.fallAng = 0; this.fallV = 1.3 + Math.random() * 0.9; this.settled = false; this.frozen = false; this.restT = 0; this.flinchT = 0;
+  }
+
+  // v13: a hit makes the body flinch away from the shot for a moment (spine, chest and head).
+  hit(fromX, fromZ, amount = 10) {
+    if (this.dead) return;
+    const dx = this.root.position.x - fromX, dz = this.root.position.z - fromZ, dl = Math.hypot(dx, dz) || 1;
+    this.flinchX = dx / dl; this.flinchZ = dz / dl; this.flinchT = 0.42; this.flinchK = clamp(amount / 30, 0.45, 1.1);
   }
 
   update(dt, distanceToCamera = 0) {
@@ -219,24 +271,89 @@ export class CharacterRig {
 
     this.pending += dt;
     const every = distanceToCamera > 60 ? 0.1 : distanceToCamera > 30 ? 0.045 : 0;
-    if (this.pending >= every) {
+    this.mixed = false;
+    if (!this.frozen && this.pending >= every) {   // (a body lying still keeps its last pose)
       this.mixer.update(this.pending);
       this.pending = 0;
+      this.mixed = true;
     }
     this.t += dt;
 
-    if (this.dead) {
-      // Fall over (simple, no ragdoll): tip over away from the hit.
-      this.fall = Math.min(1, this.fall + dt * 2.6);
-      const e = 1 - Math.pow(1 - this.fall, 3);
-      const ax = Math.cos(this.fallDir || 0), az = -Math.sin(this.fallDir || 0);
-      this.model.quaternion.setFromAxisAngle(_v.set(ax, 0, az), e * Math.PI / 2 * 0.97);
-      this.model.position.y = e * 0.15;
-      return;
-    }
+    if (this.dead) { this.fallStep(dt); return; }
     this.model.position.y = -this.moveCrouch * 0.32;
+    // No new pose from the clips this frame (far away): keep the last one - turning the bones again would add up.
+    if (!this.mixed) return;
     if (this.moveCrouch > 0.01 || Math.abs(this.twist) > 0.01 || Math.abs(this.lean) > 0.01) this.poseExtras();
     if (this.aimW > 0.01) this.poseArms();
+    if (distanceToCamera < LOD.life) this.poseLife(dt);
+  }
+
+  // v13 falling body (instead of tipping over like a plank): it falls faster and faster, hits the ground,
+  // bounces a little and lies still; arms fly out, knees bend, the head drops, it slides a bit with the hit.
+  fallStep(dt) {
+    const lim = Math.PI / 2 * 0.97;
+    if (!this.settled) {
+      let w = this.fallV, a = this.fallAng;
+      w += Math.sin(Math.max(0.08, a)) * 10 * dt;
+      a += w * dt;
+      if (a >= lim) { a = lim; if (w > 1.6) w = -w * 0.25; else { w = 0; this.settled = true; } }
+      if (a < 0.05) { a = 0.05; w = Math.abs(w) * 0.3 + 0.5; }
+      this.fallAng = a; this.fallV = w;
+    } else if (!this.frozen) { this.restT = (this.restT || 0) + dt; if (this.restT > 0.5) this.frozen = true; }
+    const e = this.fallAng / lim, fd = this.fallDir || 0;
+    this.fall = e;
+    this.model.quaternion.setFromAxisAngle(_v.set(Math.cos(fd), 0, -Math.sin(fd)), this.fallAng);
+    this.model.position.set(Math.sin(fd) * e * 0.35, e * 0.15, Math.cos(fd) * e * 0.35);
+    if (this.mixed) this.poseLimp(e);
+  }
+  poseLimp(e) {
+    const b = this.bones;
+    this.root.updateMatrixWorld(true);
+    this.model.getWorldQuaternion(_q3);
+    const fwd = _v3.set(0, 0, 1).applyQuaternion(_q3), left = _v4.set(1, 0, 0).applyQuaternion(_q3);
+    if (b.LeftArm) rotateWorld(b.LeftArm, fwd, 0.95 * e);
+    if (b.RightArm) rotateWorld(b.RightArm, fwd, -0.95 * e);
+    if (b.LeftLeg) rotateWorld(b.LeftLeg, left, 0.5 * e);
+    if (b.RightLeg) rotateWorld(b.RightLeg, left, 0.35 * e);
+    if (b.Head) rotateWorld(b.Head, left, 0.45 * e);
+  }
+
+  // v13 "alive" layer on top of the clips: the head turns to look at Vikram when he is close (and glances
+  // about now and then when he is not), and a hit bends the body away from the shot.
+  poseLife(dt) {
+    const b = this.bones;
+    if (!b.Head || !b.Neck) return;
+    let wantYaw = 0, wantPitch = 0, seen = false;
+    this.root.getWorldPosition(_v3);
+    const bodyYaw = this.root.parent && this.root.parent.isScene ? this.root.rotation.y : yawOf(this.root.getWorldQuaternion(_q3));
+    if (LOOK.on) {
+      const dx = LOOK.x - _v3.x, dz = LOOK.z - _v3.z, d = Math.hypot(dx, dz);
+      if (d > 0.6 && d < 7.5) {
+        const rel = angleDiff(bodyYaw, Math.atan2(dx, dz));
+        if (Math.abs(rel) < 1.9) { seen = true; wantYaw = clamp(rel, -1.15, 1.15); wantPitch = clamp(Math.atan2(LOOK.y - (_v3.y + 1.6), d), -0.45, 0.35); }
+      }
+    }
+    if (!seen) {
+      this.glanceT -= dt;
+      if (this.glanceT <= 0) { this.glanceT = 2.5 + Math.random() * 5; this.glance = Math.random() < 0.45 ? 0 : (Math.random() - 0.5) * 1.5; }
+      if (this.aimW < 0.01) wantYaw = this.glance;
+    }
+    const k = Math.min(1, dt * 4);
+    this.lookYaw += (wantYaw - this.lookYaw) * k; this.lookPitch += (wantPitch - this.lookPitch) * k;
+    const flinch = this.flinchT > 0;
+    if (Math.abs(this.lookYaw) < 0.015 && Math.abs(this.lookPitch) < 0.015 && !flinch) return;
+    this.root.updateMatrixWorld(true);
+    const left = _v4.set(Math.cos(bodyYaw), 0, -Math.sin(bodyYaw));
+    if (Math.abs(this.lookYaw) >= 0.015) { rotateWorld(b.Neck, UP, this.lookYaw * 0.35); rotateWorld(b.Head, UP, this.lookYaw * 0.65); }
+    if (Math.abs(this.lookPitch) >= 0.015) rotateWorld(b.Head, left, -this.lookPitch);
+    if (flinch) {
+      this.flinchT -= dt;
+      const s = Math.sin(Math.PI * (1 - Math.max(0, this.flinchT) / 0.42)) * 0.34 * this.flinchK;
+      const axis = _v4.set(this.flinchZ, 0, -this.flinchX);
+      if (b.Spine) rotateWorld(b.Spine, axis, s * 0.45);
+      if (b.Spine2) rotateWorld(b.Spine2, axis, s * 0.35);
+      rotateWorld(b.Head, axis, s * 0.45);
+    }
   }
 
   // Crouched walking (bent knees, leaning forward) and upper-body twist (aiming while strafing).
@@ -316,7 +433,7 @@ export function randomPersonRig(castShadow) {
   let pool = loadedCrowd(female);
   if (!pool.length) pool = loadedCrowd(!female);
   const id = pool[Math.floor(Math.random() * pool.length)];
-  return new CharacterRig(id, { castShadow });
+  return new CharacterRig(id, { castShadow, look: Math.floor(Math.random() * LOOKS) });   // v13: 17 bodies x 4 outfit colours
 }
 
 // Strafing while aiming: the legs follow the walking direction (up to 70 degrees off the aim),

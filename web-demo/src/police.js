@@ -737,6 +737,7 @@ export class Officer {
   takeDamage(amount, byPlayer, fromX = this.x, fromZ = this.z - 1) {
     if (this.dead) return;
     this.health -= amount;
+    if (this.health > 0 && this.rig.hit) this.rig.hit(fromX, fromZ, amount);   // v13: flinch
     const g = this.game;
     if (this.boss && g.mission && g.mission.onBossHit) g.mission.onBossHit(this);
     if (this.health <= 0) {
