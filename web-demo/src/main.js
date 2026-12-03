@@ -40,6 +40,7 @@ import { Streamer } from './stream.js';
 import { Regions } from './regions.js';
 import { Railway } from './railway.js';
 import { Places } from './places.js';
+import { Folk } from './folk.js';
 
 // Cinematic colour grade, done inside the normal tone mapping (no extra screen pass, cheap on phones):
 // filmic curve + a little more colour and contrast + teal shadows and warm highlights.
@@ -162,7 +163,7 @@ class Game {
     this.railway = new Railway(this, this.regions);   // v12: the train (Sagarpet - Navapur North - Rajgarh)
     this.atmo = new Atmosphere(this, this.skyDome);
     this.nav = new NavGrid(this.world, -282, -300, 282, 282);
-    this.pedLoops = buildLoops();
+    this.pedLoops = buildLoops();   // v12: + the town blocks of Sagarpet and Rajgarh
     this.waypoint = null;
 
     this.fx = new Effects(this.scene, quality);
@@ -181,6 +182,7 @@ class Game {
     this.music = new Music(this.audio);
     this.rewards = new Rewards(this);
     this.interact = new Interact(this);
+    this.folk = new Folk(this);             // v12: personalities, routines, reactions, panic spreading, stuck rule
     this.interiors = new Interiors(this);   // walk into any shop or office tower
     this.cylinders = new Cylinders(this); this.cylinders.placeCity();   // red gas cylinders that blow up (v9.5)
     this.bombs = new Bombs(this);                                       // sutli bombs
@@ -1195,6 +1197,7 @@ class Game {
     else if (input.fightPressed && this.punchTarget) P.punch(this.punchTarget);
     if (input.bombPressed) this.bombs.throw();   // sutli bomb (v9.5)
     if (!this.rhythm) this.interact.update(dt, input); else this.interact.bar.classList.add('hidden');
+    this.folk.update(dt);
     this.voice.update(dt);
     if (input.photoPressed) this.photoPressed = true;
     if (input.colorPressed) this.throwColor();

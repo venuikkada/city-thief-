@@ -12,6 +12,7 @@ import { CharacterRig } from './characters.js';
 import { AmbientPerson } from './ambient.js';
 import { t as tr, tLabel } from './i18n.js';
 import { dist, yawOf, pick } from './util.js';
+import { moodFor, MOOD_LABEL, lineFor } from './folk.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -50,6 +51,7 @@ export function profileOf(p) {
     job: JOBS[Math.floor(hash(seed + 3) * JOBS.length)], fact: FACTS[Math.floor(hash(seed + 4) * FACTS.length)],
     cash: hash(seed + 5) < 0.06 ? 1500 + Math.floor(hash(seed + 6) * 3000) : 40 + Math.floor(hash(seed + 6) * 380),
   };
+  p.profile.mood = moodFor(hash(seed + 7), p.profile.age);   // v12: friendly, grumpy, nervous, gossip or tough
   if (p.shop) p.profile.job = p.shop.job;
   else if (p.vendor) p.profile.job = p.vendor === 'chai' ? 'Chai wala (best chai in Navapur)' : 'Fruit seller';
   return p.profile;
@@ -69,6 +71,16 @@ export class Interact {
       this.bubbles.push({ el, who: null, t: 0 });
     }
     $('profile-give').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.give(this.cardWho); });
+  }
+
+  profile(p) { return profileOf(p); }
+  // v12: a line in this person's own style (in English mode; other languages keep their translated lines).
+  moodLine(p, kind, L) {
+    if (L && L.lang !== 'en') return L;
+    const text = lineFor(p, profileOf(p).mood, kind);
+    if (!text) return L;
+    p.lastLine = text;
+    return { text, en: text, lang: 'en' };
   }
 
   // Short line of speech above someone's head.
@@ -156,14 +168,23 @@ export class Interact {
     if (story) L = { text: story, lang: 'en' };   // mission talk: the story's own words (spoken in English mode only)
     else if (p.shop) L = p.robbedBy ? this.line('shopOut', ['Tum?! Nikal jao meri dukaan se!']) : this.line('welcome', [p.shop.hi]);
     else if (p.vendor) L = p.vendor === 'chai' ? this.line('chaiSell', ['Garam garam chai, sirf 20 rupaye!']) : this.line('fruitSell', ['Taaze phal, bhaiya! 30 rupaye.']);
-    else if (hash(p.seed + 9) < 0.3) L = this.line('tips', TIPS);
+    else if (L.lang === 'en') {
+      // v12: first hello in their own style, then every TALK is a new bit of chat (a tip now and then).
+      const n = (p.talks = (p.talks || 0) + 1);
+      if (n === 1) L = this.moodLine(p, 'hello', L);
+      else if (n % 4 === 0) L = this.line('tips', TIPS);
+      else {
+        const text = lineFor(p, pr.mood, 'chat', Math.floor(hash(p.seed + 3) * 14) + n);   // the chat goes on, line after line
+        L = { text, en: text, lang: 'en' };
+      }
+    } else if (hash(p.seed + 9) < 0.3) L = this.line('tips', TIPS);
     const line = L.text;
     this.cardWho = p;
     // Vikram speaks first, then they answer (in their own voice).
     if (g.voice) { g.voice.greet(p); g.voice.person(p, line, { lang: L.lang }); }
     $('profile-say').textContent = `“${line}”`;
     $('profile-name').textContent = `${pr.name}, ${pr.age}`;
-    $('profile-job').textContent = pr.job;
+    $('profile-job').textContent = `${pr.job} · ${MOOD_LABEL[pr.mood] || ''}`;
     $('profile-fact').textContent = pr.fact;
     $('profile-give').classList.toggle('hidden', !!p.given);
     this.card.classList.remove('hidden'); this.cardT = 4.5;
@@ -202,7 +223,7 @@ export class Interact {
     const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz) || 1;
     p.pushVX = (dx / d) * 4.2; p.pushVZ = (dz / d) * 4.2; p.pushT = 0.35;
     if (g.voice) g.voice.sayLine('VIKRAM', 'push', ['Hatt! Out of my way!', 'Side ho jao, bhai!', 'Move it!'], { queue: true });
-    this.sayL(p, 'pushed', PUSHED, 'angry');
+    { const L = this.moodLine(p, 'push', this.line('pushed', PUSHED)); this.speak(p, L.text, 'angry', L); }
     g.audio.thump(0.25, 120, 0.12); g.audio.play('body_hit', { vol: 0.3, vary: 0.1 });
     if (p.panicFrom && Math.random() < 0.5) setTimeout(() => p.panicFrom(P.x, P.z), 400);
     else this.hold(p, 2, 'talk');
@@ -285,7 +306,7 @@ export class Interact {
     w.calling = 5; w.alert = true;
     this.hold(w, 5.2, 'phone');
     this.callers.push(w);
-    const Lc = this.line('callPolice', ['Hello police? Yahan ek chor hai!']); this.speak(w, '📞 ' + Lc.text, 'alarm', Lc);
+    const Lc = this.moodLine(w, 'witness', this.line('callPolice', ['Hello police? Yahan ek chor hai!'])); this.speak(w, '📞 ' + Lc.text, 'alarm', Lc);
     g.hud.toast('A WITNESS IS CALLING THE POLICE! Stop them!');
   }
   stopCaller(p) {

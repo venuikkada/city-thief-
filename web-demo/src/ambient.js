@@ -57,7 +57,9 @@ export class AmbientPerson {
 
   panicFrom(x, z) {
     if (this.dead || this.calm) return;
+    const fresh = this.state !== 'flee';
     this.state = 'flee'; this.fleeT = 5 + Math.random() * 2;
+    if (fresh && this.game.folk) this.game.folk.onPanic(this, x, z);
     this.dangerX = x; this.dangerZ = z;
     this.rig.setGesture(null);
   }
@@ -292,6 +294,7 @@ export class SpotLife {
       if (rnd() < 0.5) add(m.x, m.z, m.yaw, 'listen');                                               // customer in front
     }
     for (const h of S.hotels) if (rnd() < 0.6) add(h.x + 2, h.z, rnd() * 6, rnd() < 0.5 ? 'wait' : 'phone');
+    for (const s of S.extra || []) add(s.x, s.z, s.yaw, s.gesture);   // v12: villagers, dhaba customers, island tourists
     this.active = 0;
   }
 

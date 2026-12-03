@@ -576,6 +576,9 @@ function beachHuts(R) {
     R.box(ux + side, y + 0.25, z + 2.8, 0.7, 0.12, 1.8, 0xf5f5f5, 0, 'static');
   });
   R.mesh(CYL6, 0x3a3a3a, -437, y + 0.15, -778, 1.4, 0.3, 1.4, 0, 0, 0, 'static');   // bonfire ring
+  // v12: tourists on the beach and round the bonfire.
+  [[-434, -778, 'talk', -1.5], [-440, -778, 'listen', 1.5], [-437, -775, 'cheer', Math.PI], [-452, -784, 'phone', 0], [-388, -784, 'look', 3], [-412, -799, 'drink', Math.PI]]
+    .forEach(([x, z, gesture, yaw]) => R.W.spots.extra.push({ x, z, yaw, gesture }));
   for (const [px, pz] of [[-470, -775], [-449, -799], [-430, -776], [-404, -799], [-383, -775], [-366, -797]]) R.W.palm(px, pz, 8 + rnd(R) * 3);
   R.sign('island', -428, -770, 6, 0, 1);
   R.place(-415, -785, 'huts', 'Beach Huts');
@@ -596,6 +599,9 @@ function dhaba(R) {
   }
   R.box(x1 - 3, y + 0.6, z1 - 3, 6, 1.2, 1.4, 0xb8b0a0); R.mesh(CYL, 0xa0522d, x1 - 1.5, y + 1.6, z1 - 3, 0.6, 0.8, 0.6);   // the counter and the tandoor
   R.solid(x1 - 6, z1 - 3.7, x1, z1 - 2.3, y, 1.2, { nomap: true });
+  // v12: truck drivers drinking chai between the charpais, the dhaba boy at the counter.
+  [[x0 + 6.5, z0 + 5, 'drink', 1.6], [x0 + 7.6, z0 + 6.2, 'talk', -1.6], [x0 + 15.5, z0 + 14, 'drink', 3], [x0 + 24.5, z0 + 5.2, 'phone', 0.4], [x1 - 3, z1 - 5.2, 'wait', Math.PI]]
+    .forEach(([x, z, gesture, yaw]) => R.W.spots.extra.push({ x, z, yaw, gesture }));
   // A painted truck parked beside it.
   const tx = 52, tz = 590, ty = R.gy(tx, tz);
   R.box(tx, ty + 1.5, tz, 2.5, 2.2, 7, 0xe8711a); R.box(tx, ty + 1.5, tz + 4.6, 2.5, 2.4, 2.2, 0x1d70b8); R.box(tx, ty + 3.0, tz, 2.6, 0.8, 7, 0xd62828);
@@ -707,6 +713,15 @@ function villages(R) {
       if (v.from >= 0 && Math.abs(Math.atan2(Math.sin(a - v.from), Math.cos(a - v.from))) < 0.3) continue;
       R.mesh(CONE, 0xd4b052, hx, R.gy(hx, hz) + 1.2, hz, 1.8, 2.6, 1.8); R.circle(hx, hz, 1.6);
     }
+    // v12: villagers - a group round the well, people at their doors, someone at the temple.
+    const E = R.W.spots.extra, look = (x, z, ax, az) => Math.atan2(ax - x, az - z);
+    [[2.6, 0.4, 'talk'], [-2.4, 1.2, 'listen'], [0.6, -2.7, 'look']].forEach(([ox, oz, gst]) => E.push({ x: v.x + ox, z: v.z + oz, yaw: look(v.x + ox, v.z + oz, v.x, v.z), gesture: gst }));
+    huts.slice(0, 4).forEach(([hx, hz], k) => {
+      const ax = Math.abs(v.x - hx) > Math.abs(v.z - hz), fx = ax ? Math.sign(v.x - hx) : 0, fz = ax ? 0 : Math.sign(v.z - hz);
+      const px = hx + fx * 4.0 + (ax ? 0 : 1.9), pz = hz + fz * 3.6 + (ax ? 1.9 : 0);   // beside the door (the charpai is in front)
+      E.push({ x: px, z: pz, yaw: look(px, pz, v.x, v.z), gesture: ['wait', 'phone', 'drink', 'look'][k] });
+    });
+    E.push({ x: tx + (v.x - tx) * 0.3, z: tz + (v.z - tz) * 0.3, yaw: look(tx + (v.x - tx) * 0.3, tz + (v.z - tz) * 0.3, tx, tz), gesture: 'wait' });
     R.place(v.x, v.z, 'village', v.name);
     R.villages.push({ ...v, y, huts, temple: { x: tx, z: tz } });
   }

@@ -690,6 +690,13 @@ export function buildLoops() {
   }
   const r = LINES[LINES.length - 1] + HALF_ROAD + mid;
   loops.push([[-r, -r], [r, -r], [r, r], [-r, r]]);
+  // v12: the town blocks of Sagarpet and Rajgarh (people walk round them at the town's height; no road crossing).
+  for (const T of Object.values(TOWNS)) for (let i = 0; i < T.xs.length - 1; i++) for (let j = 0; j < T.zs.length - 1; j++) {
+    const x0 = T.xs[i] + HALF_ROAD + mid, x1 = T.xs[i + 1] - HALF_ROAD - mid, z0 = T.zs[j] + HALF_ROAD + mid, z1 = T.zs[j + 1] - HALF_ROAD - mid;
+    const loop = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+    loop.y = T.y; loop.town = T.name;
+    loops.push(loop);
+  }
   return loops;
 }
 
@@ -715,7 +722,7 @@ export class Pedestrian {
   // Run away from danger (gunshots, police chase).
   panicFrom(x, z) {
     if (this.dead) return;
-    if (this.panic <= 0) this.fleeFrom(x, z);
+    if (this.panic <= 0) { this.fleeFrom(x, z); if (this.game.folk) this.game.folk.onPanic(this, x, z); }
     this.panic = 6;
   }
 
@@ -801,7 +808,8 @@ export class Pedestrian {
     this.speed = moveTowards(this.speed, speed, 6 * dt);
     this.x += Math.sin(this.yaw) * this.speed * dt;
     this.z += Math.cos(this.yaw) * this.speed * dt;
-    this.groundY += (FOOT_TOP - this.groundY) * Math.min(1, dt * 10);
+    const fy = (this.loop.y || 0) + FOOT_TOP;   // v12: town footpaths (Rajgarh is up in the hills)
+    this.groundY += (fy - this.groundY) * Math.min(1, dt * 10);
     this.mesh.position.set(this.x, this.groundY, this.z);
     this.mesh.rotation.y = this.yaw;
     this.rig.setMotion(this.speed);
@@ -881,7 +889,8 @@ export class Pedestrian {
       this.loop = loop; this.x = x; this.z = z;
       this.dir = Math.random() < 0.5 ? 1 : -1;
       this.target = this.dir === 1 ? i + 1 : i;
-      this.dead = false; this.health = 40; this.panic = 0; this.speed = 0; this.crossing = null; this.groundY = FOOT_TOP;
+      this.dead = false; this.health = 40; this.panic = 0; this.speed = 0; this.crossing = null; this.groundY = (loop.y || 0) + FOOT_TOP;
+      this.walkBase = undefined; this.talks = 0; this.stopT = undefined; this.stuckX = undefined; this.holdT = 0;
       // A brand new person: new name, full wallet, has not seen anything.
       this.profile = null; this.seed = undefined; this.robbed = false; this.robbedT = 0; this.given = false; this.alert = false;
       return true;

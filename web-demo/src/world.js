@@ -63,7 +63,7 @@ export class World {
     this.neon = neonAtlas();
     this.grid = new Map();
     this.stamp = 1;
-    this.spots = { benches: [], beach: [], plazas: [], parks: [], market: [], hotels: [] };
+    this.spots = { benches: [], beach: [], plazas: [], parks: [], market: [], hotels: [], extra: [] };   // extra: v12 villages, dhaba, island
     this.animated = [];   // boats, water
     this.ramps = [];      // stunt jumps
     this.doors = [];      // every building's front door (you can walk in: see interiors.js)
