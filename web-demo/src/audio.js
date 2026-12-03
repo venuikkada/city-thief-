@@ -9,6 +9,7 @@
 // v9.9: a CLEAN mix like GTA / PUBG - gunshots and blasts push the background down for a moment
 // (duck), car horns are rare, footsteps and guns are up front.
 import { SFX_LIST } from './sfxlist.js';
+import { SYNTH, synthesize } from './synth.js';
 
 const MASTER = 0.95;   // v11.4: overall loudness (was 0.7)
 const GUN_SAMPLE = { pistol: 'gun_pistol', gold: 'gun_gold', smg: 'gun_smg', rifle: 'gun_rifle', dmr: 'gun_dmr', sniper: 'gun_sniper', shotgun: 'gun_shotgun' };
@@ -32,6 +33,7 @@ export class GameAudio {
       files.forEach((f, k) => jobs.push(fetch('assets/sfx/' + f).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(f)))).then(decode)
         .then((b) => { (this.buf[name] || (this.buf[name] = []))[k] = b; }).catch(() => {})));
     }
+    jobs.push(this.makeSynth());
     return Promise.all(jobs).then(() => {
       for (const n of Object.keys(this.buf)) this.buf[n] = this.buf[n].filter(Boolean);
       this.samplesReady = true;
@@ -39,6 +41,35 @@ export class GameAudio {
     });
   }
   has(name) { const l = this.buf[name]; return !!(l && l.length); }
+
+  // v13: the background beds, siren, fire, thunder, temple bell and helicopter are made in code (synth.js),
+  // in a worker so the game never stutters; on the main thread, a piece at a time, if workers are not there.
+  makeSynth() {
+    const order = ['amb_city', 'amb_calm', 'amb_birds', 'amb_sea', 'amb_crickets', 'amb_rain', 'heli', 'siren', 'fire', 'thunder', 'bell'].filter((n) => SYNTH[n]);
+    const todo = new Set(order);
+    return new Promise((done) => {
+      const put = (name, sr, data) => {
+        if (!todo.has(name)) return;
+        try {
+          const b = this.ctx.createBuffer(data.length, data[0].length, sr);
+          data.forEach((d, c) => b.getChannelData(c).set(d));
+          this.buf[name] = [b];
+        } catch (e) { /* this sound stays silent */ }
+        todo.delete(name);
+        if (!todo.size) done();
+      };
+      const onMain = () => {
+        const next = () => { const name = [...todo][0]; if (!name) return; const s = synthesize(name); put(name, s.sr, s.data); setTimeout(next, 30); };
+        next();
+      };
+      let w = null;
+      try { w = new Worker(new URL('./synthwork.js', import.meta.url), { type: 'module' }); } catch (e) { w = null; }
+      if (!w) { onMain(); return; }
+      w.onmessage = (e) => { put(e.data.name, e.data.sr, e.data.data); if (!todo.size) w.terminate(); };
+      w.onerror = (e) => { if (e && e.preventDefault) e.preventDefault(); w.terminate(); onMain(); };
+      for (const name of order) w.postMessage({ name });
+    });
+  }
 
   // The street echo: a short burst of reflections off the buildings, then a soft tail.
   makeReverb() {
@@ -87,12 +118,12 @@ export class GameAudio {
   loop(name, dest, key = name) {
     const list = this.buf[name];
     if (!list || !list.length || this.loops[key]) return this.loops[key] || null;
-    const ctx = this.ctx, lp = SFX_LIST[name][1], src = ctx.createBufferSource();
+    const ctx = this.ctx, lp = SFX_LIST[name] ? SFX_LIST[name][1] : null, src = ctx.createBufferSource();
     src.buffer = list[0]; src.loop = true;
     if (lp) { src.loopStart = lp[0]; src.loopEnd = lp[1]; }
     const g = ctx.createGain(); g.gain.value = 0;
     src.connect(g).connect(dest || this.master);
-    src.start(0, lp ? lp[0] + Math.random() * (lp[1] - lp[0]) : 0);
+    src.start(0, lp ? lp[0] + Math.random() * (lp[1] - lp[0]) : SFX_LIST[name] ? 0 : Math.random() * list[0].duration);   // v13: made-in-code loops start anywhere
     return (this.loops[key] = { src, g });
   }
   // Push the background (street, birds, sea...) down for a moment, so gunshots and blasts stay clear.
