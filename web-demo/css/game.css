@@ -1110,3 +1110,18 @@ body.editing #btn-special { display: flex !important; }
 #mg-end button { padding: 10px 16px; border: 0; border-radius: 11px; font-size: 14px; font-weight: 900; cursor: pointer; background: #3ad27a; color: #0b1a10; }
 #mg-end button#mg-done { background: #5b6370; color: #fff; }
 #mg-end button.off { opacity: 0.45; pointer-events: none; }
+
+/* v13: every button can be hit within at least 48 px (the picture stays the same size). */
+.hud-btn::before { content: ''; position: absolute; inset: -8px; border-radius: inherit; }
+/* v13: left-handed - the whole HUD swaps sides (joystick right, fire buttons left); text stays readable. */
+body.lefty:not(.editing) #hud { scale: -1 1; }
+body.lefty:not(.editing) #hud > * { scale: -1 1; }
+/* Panels centred with transform: translateX(-50%) turn about their own middle (origin at the left edge undoes the shift). */
+/* The steer buttons stay mirrored (so the arrows still read LEFT then RIGHT); controls.js swaps what they do. */
+body.lefty:not(.editing) #hud > :is(#btn-left, #btn-right) { scale: none; }
+body.lefty:not(.editing) #hud > :is(#compass, #fps, #status, #toast, #drift-hud, #progress, #bossbar, #countdown, #rankup, #live-poll, #live-task, #memory, #interact, #disguise-badge, #choice, #mstart, #acard, #pcard, #profile, #rhythm, #big-msg, #btn-weapon, #reloading, #speedo, #car-health, #armor, #health, #subtitle) { transform-origin: 0 50%; }
+/* v13: PC KEYS list */
+#keys-panel { margin: 8px 0 4px; }
+#keys-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 14px; margin-bottom: 8px; }
+.key-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.key-btn { min-width: 78px; }

@@ -19,6 +19,10 @@ export class Controls {
     this.lastLook = { x: 0, y: 0 };
     this.mouseFire = false;
     this.isTouch = matchMedia('(pointer: coarse)').matches;
+    this.keymap = {};   // v13: re-bound keys (pressed key -> the key it stands for); see bind()
+    this.padHeld = {}; this.padPrev = []; this.padLook = 1; this.lefty = false;
+    window.addEventListener('gamepadconnected', () => { this.padOn = true; if (this.onPad) this.onPad(true); });
+    window.addEventListener('gamepaddisconnected', () => { this.padOn = !!this.pad(); this.padHeld = {}; if (this.onPad) this.onPad(this.padOn); });
 
     this.base = document.getElementById('stick-base');
     this.knob = document.getElementById('stick-knob');
@@ -49,7 +53,8 @@ export class Controls {
 
     window.addEventListener('keydown', (e) => {
       if (!this.enabled) return;
-      const k = e.key.toLowerCase();
+      if (this.binding) return;   // v13: the KEYS page is waiting for a key
+      const k = this.mapKey(e.key);
       if (!this.keys.has(k)) {
         const map = { ' ': 'jump', l: 'climb', c: 'crouch', r: 'reload', q: 'switch', e: 'enter', f: 'enter', g: 'pickup', p: 'callCops', v: 'cam', z: 'aim', m: 'map', t: 'takedown', x: 'holster', b: 'dance', n: 'bomb', y: 'talk', u: 'rob', i: 'buy', o: 'push', h: 'hire', k: 'photo', j: 'steps', '.': 'radio', enter: 'mstart', tab: 'phone' };
         if (map[k]) this.pending[map[k]] = true;
@@ -59,7 +64,7 @@ export class Controls {
       this.keys.add(k);
       if ([' ', 'arrowup', 'arrowdown', 'tab'].includes(k)) e.preventDefault();
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    window.addEventListener('keyup', (e) => this.keys.delete(this.mapKey(e.key)));
     window.addEventListener('blur', () => { this.keys.clear(); this.mouseFire = false; });
     document.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -121,7 +126,7 @@ export class Controls {
     if (!this.isTouch && document.pointerLockElement !== this.layer && e.pointerType === 'mouse') { this.lockMouse(); }
     e.preventDefault();
     const w = window.innerWidth, h = window.innerHeight;
-    const inStickZone = e.clientX < w * 0.42 && e.clientY > h * 0.3;
+    const inStickZone = (this.lefty ? e.clientX > w * 0.58 : e.clientX < w * 0.42) && e.clientY > h * 0.3;   // v13: left-handed = joystick on the right
     try { e.target.setPointerCapture(e.pointerId); } catch (err) { /* fine */ }
     if (inStickZone && this.stickId === NONE) {
       if (this.sprintLock) this.cancelSprintLock();
@@ -201,7 +206,9 @@ export class Controls {
     const ky = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
     if (kx || ky) { const l = Math.hypot(kx, ky) || 1; mx = kx / l; my = ky / l; }
     if (k.has('shift')) sprint = true;
-    const h = (n) => (this.held[n] || 0) > 0;
+    const pad = this.readPad();
+    if (pad) { if (pad.mx || pad.my) { mx = pad.mx; my = pad.my; } if (pad.sprint) sprint = true; }
+    const h = (n) => (this.held[n] || 0) > 0 || !!this.padHeld[n];
     const p = this.pending;
     const out = {
       move: { x: mx, y: my }, sprint,
@@ -212,7 +219,7 @@ export class Controls {
       pickupPressed: !!p.pickup, callCopsPressed: !!p.callCops, camPressed: !!p.cam, radioPressed: !!p.radio,
       gas: h('gas') || k.has('w') || k.has('arrowup'), brake: h('brake') || k.has('s') || k.has('arrowdown'),
       handbrake: h('handbrake') || k.has(' '), horn: h('horn') || k.has('h'),
-      boost: h('boost') || k.has('shift'), left: h('left'), right: h('right'), mapPressed: !!p.map,
+      boost: h('boost') || k.has('shift'), left: h(this.lefty ? 'right' : 'left'), right: h(this.lefty ? 'left' : 'right'),   // v13: left-handed swaps the mirrored steer buttons mapPressed: !!p.map,
       takedownPressed: !!p.takedown || !!p.pickup, fightPressed: !!p.takedown, drivemodePressed: !!p.drivemode,
       colorPressed: !!p.color, dancePressed: !!p.dance, bombPressed: !!p.bomb,
       talkPressed: !!p.talk, robPressed: !!p.rob, buyPressed: !!p.buy, pushPressed: !!p.push, hirePressed: !!p.hire, photoPressed: !!p.photo,
@@ -223,5 +230,53 @@ export class Controls {
     this.lookX = 0; this.lookY = 0;
     this.pending = {};
     return out;
+  }
+
+  // ---------- v13: re-bindable keys (computer) ----------
+  // keymap maps the key pressed to the key it stands for, so the rest of the game keeps its default keys.
+  mapKey(key) { const k = key.toLowerCase(); return this.keymap[k] || k; }
+  // The key that does what `def` (a default key) does now.
+  keyFor(def) { for (const p in this.keymap) if (this.keymap[p] === def) return p; return def in this.keymap ? null : def; }
+  // `phys` now does what `def` did; the key that did it takes over phys's old job (a swap - nothing is lost).
+  bind(def, phys) {
+    phys = phys.toLowerCase();
+    const cur = this.keyFor(def), old = this.keymap[phys] || phys;
+    if (cur === phys) return;
+    this.keymap[phys] = def;
+    if (cur !== null) this.keymap[cur] = old;
+    for (const p of Object.keys(this.keymap)) if (this.keymap[p] === p) delete this.keymap[p];
+    this.keys.clear();
+  }
+
+  // ---------- v13: gamepad (Xbox / PlayStation layout) ----------
+  pad() { const l = navigator.getGamepads ? navigator.getGamepads() : []; for (const g of l) if (g && g.connected && g.axes.length >= 4) return g; return null; }
+  readPad() {
+    if (!this.padOn || !this.enabled) return null;
+    const g = this.pad();
+    if (!g) return null;
+    const dz = (v) => (Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84);
+    const B = (i) => !!(g.buttons[i] && (g.buttons[i].pressed || g.buttons[i].value > 0.4));
+    const now = g.buttons.map((b, i) => B(i)), prev = this.padPrev, hit = (i) => now[i] && !prev[i];
+    this.padPrev = now;
+    const car = document.body.classList.contains('in-car');
+    const rx = dz(g.axes[2]), ry = dz(g.axes[3]);
+    if (rx || ry) this.addLook(rx * Math.abs(rx) * 16 * this.padLook, ry * Math.abs(ry) * 11 * this.padLook);
+    const P = this.pending, H = this.padHeld = {};
+    if (car) {
+      H.gas = now[7]; H.brake = now[6]; H.handbrake = now[0]; H.boost = now[1]; H.horn = now[2]; H.fire = now[5];
+      if (hit(3)) P.enter = true;           // Y: get out
+      if (hit(11) || hit(4)) P.cam = true;  // R3 / LB: camera
+      if (hit(15)) P.radio = true;          // D-pad right: radio
+    } else {
+      H.fire = now[7];
+      if (hit(7)) P.fire = true;
+      if (now[6] !== !!this.padAim) { this.padAim = now[6]; this.mouseAim = now[6]; this.mouseAimChanged = true; }   // LT: hold to aim
+      if (hit(0)) P.jump = true; if (hit(1)) P.crouch = true; if (hit(2)) P.reload = true; if (hit(3)) P.enter = true;
+      if (hit(4)) P.switch = true; if (hit(5)) P.takedown = true; if (hit(13)) P.pickup = true; if (hit(14)) P.climb = true;
+      if (hit(11)) P.sight = true;
+    }
+    if (hit(8)) P.map = true; if (hit(12)) P.phone = true;
+    if (hit(9) && this.onPause) this.onPause();
+    return { mx: dz(g.axes[0]), my: -dz(g.axes[1]), sprint: now[10] };
   }
 }

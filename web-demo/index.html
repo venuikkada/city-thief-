@@ -293,7 +293,9 @@
         <label>Aim sensitivity <input type="range" id="set-aim" min="0.2" max="1.5" step="0.05"></label>
         <label>Button size <input type="range" id="set-btn" min="0.8" max="1.3" step="0.05"></label>
         <label class="row">Invert look (up/down) <input type="checkbox" id="set-invert"></label>
-        <label class="row">Aim help (touch screens) <input type="checkbox" id="set-assist"></label>
+        <label class="row">Aim assist (helps aim at enemies) <input type="checkbox" id="set-assist"></label>
+        <label class="row">Vibration (phone / gamepad) <input type="checkbox" id="set-vib"></label>
+        <label class="row">Left-handed (joystick on the right) <input type="checkbox" id="set-lefty"></label>
         <label class="row">Car controls
           <select id="set-drive"><option value="buttons">Buttons (arrows)</option><option value="joystick">Joystick</option></select></label>
         <label class="row">Sound <input type="checkbox" id="set-sound"></label>
@@ -307,6 +309,9 @@
         <label class="row">Show FPS <input type="checkbox" id="set-fps"></label>
       </div>
       <button class="big-btn alt small" id="btn-layout">CUSTOMIZE CONTROLS (move &amp; resize buttons)</button>
+      <button class="big-btn alt small" id="btn-keys">&#9000; PC KEYS (change keys) &middot; &#127918; gamepad works too</button>
+      <div id="keys-panel" class="hidden"><div id="keys-list"></div><button type="button" class="mini-btn" id="btn-keys-reset">RESET KEYS</button>
+        <p class="small-note">Gamepad: left stick move, right stick look, RT shoot / gas, LT aim / brake, A jump / handbrake, B crouch / nitro, X reload / horn, Y get in / out, LB switch gun, RB fight, D-pad down pick up, D-pad up phone, Back map, Start pause.</p></div>
       <p class="small-note">Phone: left thumb = joystick (push to the edge to sprint, drag far up to lock sprint). In a car: arrow buttons or the joystick. Tap the mini-map for the full map.<br>Computer: click the game to capture the mouse. WASD move/drive, Shift sprint/nitro, Space jump/drift, C crouch, R reload, 1 / 2 / wheel guns, E car, G pick up, T takedown / fight (punch), H horn, V car camera, M map, right-click aim, left-click fire, Esc release the mouse.</p>
     </div>
   </div>

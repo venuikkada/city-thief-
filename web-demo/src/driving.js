@@ -230,6 +230,7 @@ export class Driving {
     const car = this.car, g = this.game;
     if (!car || car.wrecked || car.exploded) return;
     car.crashes = (car.crashes || 0) + 1;
+    g.vibrate(v < 7 ? 30 : 45 + Math.min(40, v * 2), v < 7 ? 0.3 : 0.7);   // v13
     car.takeDamage((v < 7 ? 1.5 : 3.3 + 1.7 * clamp((v - 7) / 13, 0, 1)) * this.toughK());
     if (car.warnLvl === 2 && !car.wrecked && g.time - (this.warnAt ?? -99) > 8) {
       this.warnAt = g.time;

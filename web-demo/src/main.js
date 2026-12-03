@@ -64,7 +64,7 @@ import { dist, yawOf } from './util.js';
 // ---------- Settings + quality ----------
 const SETTINGS_KEY = 'cityThief.settings.v1';
 const isTouch = matchMedia('(pointer: coarse)').matches;
-const DEFAULTS = { look: 1, aim: 0.6, btn: 1, invert: false, sound: true, music: true, voice: true, diff: 1, gfx: null, assist: isTouch, drive: 'buttons', v: 5, time: 'live' };
+const DEFAULTS = { look: 1, aim: 0.6, btn: 1, invert: false, sound: true, music: true, voice: true, diff: 1, gfx: null, assist: isTouch, drive: 'buttons', v: 5, time: 'live', vib: true, lefty: false, keymap: {} };
 function loadSettings() {
   try { return Object.assign({ ...DEFAULTS }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); }
   catch (e) { return { ...DEFAULTS }; }
@@ -184,6 +184,8 @@ class Game {
     this.camera3p.snapBehind();
     this.dispatch = new Dispatch(this);
     this.controls = new Controls();
+    this.controls.onPad = (on) => { this.hud.toast(on ? '🎮 GAMEPAD CONNECTED' : '🎮 GAMEPAD DISCONNECTED', 2.5); };   // v13
+    this.controls.onPause = () => { if (this.mode === 'play') this.pause(); };
     this.hud = new Hud(this);
     this.voice = new Voice(this, settings);   // Vikram and everyone else speak (story: Indian English; reminders: the player's language)
     this.music = new Music(this.audio);
@@ -454,6 +456,7 @@ class Game {
     const dc = dist(cam.x, cam.z, x, z);
     this.camera3p.shake(Math.max(0, 1.2 - dc / 40));
     this.audio.explosion(Math.max(0.15, 1 - dc / 120));
+    if (dc < 45) this.vibrate(60 + 110 * (1 - dc / 45), 0.4 + 0.6 * (1 - dc / 45));   // v13
     if (dc < 35 && this.mode === 'play') this.slowmo(0.7, 0.4);
     if (P.inCar && this.driving.car === source) { P.health = 0; P.die(x, z - 1); }
     else if (!P.dead) {
@@ -811,6 +814,7 @@ class Game {
   missionPassed(def, res) {
     this.hud.showBig('MISSION PASSED', '#ffc531', 2.5);
     this.music.passed();
+    this.vibrate(90, 0.5);
     this.slowmo(1.2, 0.35);
     if (def.daily) { this.dailyPassed(def, res); return; }
     if (res.stars === 3 && (this.save.stars[def.id] || 0) < 3 && def.hardPlan) {   // v11.5: the first 3 stars pay +25%
@@ -1064,6 +1068,19 @@ class Game {
     if (this.audio.enabled) this.audio.setMuted(!settings.sound);
     if (this.music) this.music.setEnabled(!!settings.music);
     if (this.voice) { this.voice.enabled = settings.voice !== false; if (!this.voice.enabled) this.voice.stop(); }
+    // v13: left-handed layout, re-bound keys
+    this.controls.lefty = !!settings.lefty; document.body.classList.toggle('lefty', !!settings.lefty);
+    this.controls.keymap = settings.keymap || {};
+  }
+
+  // v13: a short buzz (phone) or rumble (gamepad) - hits, crashes, blasts. ms: how long; k: 0..1 strength.
+  vibrate(ms, k = 0.6) {
+    if (!settings.vib || this.mode !== 'play') return;
+    const t = performance.now();
+    if (t - (this.vibAt || 0) < 70) return;
+    this.vibAt = t;
+    try { if (navigator.vibrate && this.controls.isTouch) navigator.vibrate(Math.round(ms)); } catch (e) { /* fine */ }
+    try { const g = this.controls.padOn && this.controls.pad(); if (g && g.vibrationActuator) g.vibrationActuator.playEffect('dual-rumble', { duration: ms * 1.5, strongMagnitude: k, weakMagnitude: Math.min(1, k + 0.2) }); } catch (e) { /* fine */ }
   }
 
   resize() {
@@ -1484,6 +1501,7 @@ function openSettings(from) {
   $('set-fps').checked = !!settings.fps;
   $('set-assist').checked = !!settings.assist; $('set-drive').value = settings.drive; $('set-music').checked = !!settings.music;
   $('set-voice').checked = settings.voice !== false;
+  $('set-vib').checked = settings.vib !== false; $('set-lefty').checked = !!settings.lefty;
   game.showScreen('settings-screen');
 }
 function saveSettings() {
@@ -1491,6 +1509,7 @@ function saveSettings() {
   settings.invert = $('set-invert').checked; settings.sound = $('set-sound').checked; settings.diff = $('set-diff').value;
   settings.assist = $('set-assist').checked; settings.drive = $('set-drive').value; settings.music = $('set-music').checked;
   settings.voice = $('set-voice').checked;
+  settings.vib = $('set-vib').checked; settings.lefty = $('set-lefty').checked;
   const gfxSel = $('set-gfx').value, gfx = gfxSel === 'auto' ? autoQuality : gfxSel;
   const gfxChanged = gfx !== quality;
   settings.gfx = gfxSel === 'auto' ? null : gfxSel;
@@ -1500,7 +1519,37 @@ function saveSettings() {
   game.applySettings();
   if (gfxChanged) location.href = location.pathname;   // new graphics level needs a reload
 }
-for (const id of ['set-look', 'set-aim', 'set-btn', 'set-invert', 'set-sound', 'set-diff', 'set-assist', 'set-drive', 'set-music', 'set-voice', 'set-fps']) $(id).addEventListener('change', saveSettings);
+for (const id of ['set-look', 'set-aim', 'set-btn', 'set-invert', 'set-sound', 'set-diff', 'set-assist', 'set-drive', 'set-music', 'set-voice', 'set-fps', 'set-vib', 'set-lefty']) $(id).addEventListener('change', saveSettings);
+// v13: PC KEYS - change any key (tap the key, press the new one; the two keys swap jobs, nothing is lost).
+const KEY_ACTIONS = [['Move forward / gas', 'w'], ['Move back / brake', 's'], ['Move left', 'a'], ['Move right', 'd'], ['Sprint / nitro', 'shift'],
+  ['Jump / handbrake', ' '], ['Climb', 'l'], ['Crouch', 'c'], ['Reload', 'r'], ['Switch gun', 'q'], ['Get in / out', 'e'], ['Pick up', 'g'],
+  ['Fight / takedown', 't'], ['Aim (toggle)', 'z'], ['Put gun away', 'x'], ['Horn / hire', 'h'], ['Car camera', 'v'], ['Radio station', '.'],
+  ['Map', 'm'], ['Phone', 'tab'], ['Photo', 'k'], ['Talk', 'y'], ['Rob', 'u'], ['Buy', 'i'], ['Push', 'o'], ['Dance', 'b'], ['Throw bomb', 'n'],
+  ['Mission steps', 'j'], ['Call the police', 'p']];
+const keyName = (k) => (k === ' ' ? 'SPACE' : k === null ? '-' : k.length === 1 ? k.toUpperCase() : k.replace('arrow', '').toUpperCase());
+function drawKeys() {
+  const box = $('keys-list');
+  box.innerHTML = '';
+  for (const [label, def] of KEY_ACTIONS) {
+    const row = document.createElement('div'); row.className = 'key-row';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'mini-btn key-btn'; b.textContent = keyName(game.controls.keyFor(def));
+    b.addEventListener('click', () => {
+      b.textContent = 'PRESS A KEY'; game.controls.binding = true;
+      const take = (e) => {
+        e.preventDefault(); e.stopPropagation();
+        window.removeEventListener('keydown', take, true);
+        game.controls.binding = false;
+        if (e.key !== 'Escape') { game.controls.bind(def, e.key); settings.keymap = { ...game.controls.keymap }; try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (err) { /* fine */ } }
+        drawKeys();
+      };
+      window.addEventListener('keydown', take, true);
+    });
+    const span = document.createElement('span'); span.textContent = label;
+    row.append(span, b); box.append(row);
+  }
+}
+$('btn-keys').addEventListener('click', () => { const p = $('keys-panel'); p.classList.toggle('hidden'); if (!p.classList.contains('hidden')) drawKeys(); });
+$('btn-keys-reset').addEventListener('click', () => { game.controls.keymap = {}; settings.keymap = {}; try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* fine */ } drawKeys(); });
 $('btn-shop').addEventListener('click', () => { renderShop(); game.showScreen('shop-screen'); });
 $('btn-layout').addEventListener('click', () => game.layoutEditor.open(settingsReturn === 'pause' ? 'pause' : 'settings'));
 $('btn-pause-layout').addEventListener('click', () => game.layoutEditor.open('pause'));
