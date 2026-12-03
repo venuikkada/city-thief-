@@ -449,10 +449,9 @@ export function targets(spots, need, sec, text) {
         const b = new TargetBoard(g, x + (Math.random() - 0.5) * 2, y + Math.random() * 0.8, z, yaw);
         b.life = 3.2; live.push(b); m.track({ remove: () => b.remove() });
       }
-      g.hud.setProgress(`HITS ${hit} / ${need} · ${Math.ceil(t)}s`, Math.min(1, hit / need), '#ffc531');
+      g.hud.setProgress(`HITS ${hit} / ${need}`, Math.min(1, hit / need), '#ffc531');
       m.objective(`${text}: ${hit} / ${need}`);
       if (hit >= need) return true;
-      if (t <= 0) { m.fail(`Only ${hit} hits. You needed ${need}`); return false; }
       return false;
     },
     end: (g) => { g.hud.hideProgress(); for (const b of live) b.remove(); g.onTarget = null; },

@@ -580,7 +580,7 @@ export function moreMissions(H) {
     },
     {
       id: 53, title: 'Smash Derby', atmo: 'day', timer: 150,
-      brief: 'Kapoor\'s gang cars hunt you through the streets. Wreck eight of them before time runs out. Ramming, shooting, anything goes.',
+      brief: 'Kapoor\'s gang cars hunt you through the streets. Wreck eight of them. Ramming, shooting, anything goes.',
       reward: 4400, par: [90, 130], next: 'Kapoor races at night with the lights off.',
       intro: [{ at: [-150, 6.5], yaw: PI / 2, act: 'look', cam: 'front', where: 'West road · 2:00 PM', text: 'Ravi welded steel plates onto the old SUV all night. "Now they can hit you as much as they want."' }],
       onEvent: (g, m, type) => { if (type === 'explosion') m.vars.wrecked = (m.vars.wrecked || 0) + 1; },
@@ -829,7 +829,7 @@ export function moreMissions(H) {
     },
     {
       id: 65, title: 'Lantern Run', atmo: 'night', timer: 200,
-      brief: 'The fireworks show needs five lanterns lit across the city - the signal for your friends to clear the crowd. Collect and deliver them before the countdown ends.',
+      brief: 'The fireworks show needs five lanterns lit across the city - the signal for your friends to clear the crowd. Collect and deliver them.',
       reward: 4000, par: [120, 170], next: 'The fireworks show. Rana\'s last stand.',
       intro: [{ at: [6, 29], yaw: PI / 2, act: 'talk', cam: 'front', where: 'Raju Tea Stall · 9:00 PM', with: [{ rig: 'ravi', f: 1.5, act: 'listen' }, { rig: 'm_kurta', f: 1.2, r: -1, act: 'listen' }],
         text: 'The plan was simple: five lanterns, five friends. When they see the lights, they get the families away from the beach.' }],

@@ -21,7 +21,7 @@ const NAMES = {
 };
 const BRIEFS = {
   chase: 'A thief grabbed something from an aunty and ran. Sprint after him, tackle him and give it back.',
-  delivery: 'A hot order must reach the customer before the timer ends. Grab the auto and go!',
+  delivery: 'A hot order must reach the customer while it is still hot. Grab the auto and go!',
   pickpocket: 'A rich man with a fat wallet is walking past. Sneak up from BEHIND and lift it.',
   race: 'Sunny set a lap record. Drive through every checkpoint before his time runs out.',
 };
@@ -68,8 +68,8 @@ export function dailyDef(H, d = new Date()) {
       act((g, m) => { parkedCar(g, m, 'auto', 0x2f9e44, R.ride[0], R.ride[1], R.ride[2], 'ride'); const p = K.person(g, m, R.from[0] + 1.5, R.from[1], -PI / 2, 'm_kurta', { gesture: 'talk' }); p.calm = true; }),
       say([[R.who, 'Order ready! Customer is waiting - hot, hot, hot!']]),
       getIn('ride', 'Get on the delivery auto (walk up, tap ENTER)'),
-      act((g, m) => { m.timer(T); g.hud.showBig(`DELIVER IN ${T} SECONDS!`, '#2ecc71', 1.6); }),
-      goTo(R.to[0], R.to[1], 6, 'Deliver the order to the customer before the timer ends (yellow marker)', { car: true, carText: 'Get back on the auto (walk up, tap ENTER)' }),
+      act((g, m) => { g.hud.showBig('DELIVER IT HOT!', '#2ecc71', 1.6); }),
+      goTo(R.to[0], R.to[1], 6, 'Deliver the order to the customer (yellow marker)', { car: true, carText: 'Get back on the auto (walk up, tap ENTER)' }),
       act((g, m) => { m.timeLeft = null; g.hud.showBig('DELIVERED - STILL HOT!', '#4dff66', 1.6); }),
       say([['CUSTOMER', 'Wah! Five stars for you, bhaiya!']]),
     ];
@@ -101,9 +101,9 @@ export function dailyDef(H, d = new Date()) {
       }),
       say([['SUNNY (phone)', `My record: ${R.T} seconds. Beat it and the prize is yours!`]]),
       countdown(),
-      act((g, m) => m.timer(R.T)),
+      act((g, m) => { m.vars.t0 = m.elapsed; }),
       checkpoints({ car: true, text: 'Beat Sunny\'s record: drive through every checkpoint', cps: R.cps.map(([x, z, r], i) => [x, z, r, i === R.cps.length - 1 ? 'FINISH' : `GATE ${i + 1}`]) }),
-      act((g, m) => { m.timeLeft = null; g.hud.showBig('NEW RECORD!', '#ffc531', 1.6); }),
+      act((g, m) => { const s = Math.round(m.elapsed - (m.vars.t0 || 0)); g.hud.showBig(s <= R.T ? `NEW RECORD! ${s} s` : `FINISHED · ${s} s (record ${R.T} s)`, '#ffc531', 1.8); }),
     ];
     target = R.T - 12;
   }

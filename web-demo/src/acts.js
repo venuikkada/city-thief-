@@ -865,13 +865,13 @@ function actStep(n, def) {
       if (n === 2) {
         // The job: its own clock, timer and set-up (as the mission was before).
         if (m.vars.contact && !m.vars.contact.follower) { m.vars.contact.remove(); m.vars.contact = null; }
-        m.elapsed = 0; m.timeLeft = null;
+        m.elapsed = 0; m.timeLeft = null; m.timeLimit = null;
         if (def.timer) m.timer(Math.round(def.timer * (m.hard ? 1 : m.easy ? 1.5 : 0.92) + (m.easyRetry ? 30 : 0)));   // v10.6 easy: +50%; v11.5 EASY RETRY: +30 s
         if (def.setup) def.setup(g, m);
         g.say([['VIKRAM', pick(['Okay. Time for the job.', 'Chalo, let\'s do this.', 'Focus, Vikram. This is it.'])]]);
       }
       if (n === 3) {
-        if (m.hard) m.hard.left2 = m.timeLeft;
+        if (m.hard) m.hard.left2 = m.timeLimit != null ? m.timeLimit - (m.elapsed - (m.timeLimitAt || 0)) : null;   // v13: time to spare (no clock on screen)
         m.timeLeft = null; m.timerWhy = null; m.holdStars = false; m.jobTime = m.elapsed;
         g.say([['VIKRAM', pick(['Done! Now get out of here.', 'Job done. Now the hard part: getting away.', 'Shabash, Vikram. Now disappear.'])]]);
       }

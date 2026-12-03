@@ -7,7 +7,7 @@
 //  62 Giant Wheel       - ride the turning mela wheel, climb to the key at the very top, leap into the hay
 //  63 Rath Yatra Escape - pull the chariot rope with the devotees to blend in while the police search
 //  64 Shaadi Crasher (kept)
-//  65 Sky Lantern Signal - climb 5 rooftops and release a lantern on each before the countdown ends
+//  65 Sky Lantern Signal - climb 5 rooftops and release a lantern on each
 //  66 Fireworks Barge   - boss fight on a barge while rockets explode all around
 import * as THREE from 'three';
 import * as K from './mkit.js';
@@ -92,7 +92,7 @@ export function chapter7(H) {
           ['RANA\'S RIDDLE: "Cut the colour of kumkum on a bride\'s forehead."', 0],
           ['RANA\'S RIDDLE: "Cut the colour of a parrot\'s wing."', 2],
         ];
-        const steps = [act((g, m) => { m.timer(200); m.vars.wrong = 0; g.hud.showBig('4 BOMBS · 200 SECONDS', '#ff4438', 1.6); })];
+        const steps = [act((g, m) => { m.timer(200); m.vars.wrong = 0; g.hud.showBig('4 BOMBS · DEFUSE THEM ALL', '#ff4438', 1.6); })];
         [0, 1, 2, 3].forEach((i) => {
           steps.push({
             label: `Find bomb ${i + 1} of 4 among the cracker stalls (red pin) and open its box`, how: 'plant',
@@ -118,7 +118,7 @@ export function chapter7(H) {
               g.fx.explosion(sx, b.gy + 1, sz, 0.8); g.audio.explosion(0.8); g.camera3p.shake(0.8);
               for (let k2 = 0; k2 < 14; k2++) g.fx.impact({ x: sx, y: b.gy + 1.2, z: sz }, { x: (Math.random() - 0.5) * 2, y: 2 + Math.random() * 2, z: (Math.random() - 0.5) * 2 }, true);
               const P = g.player; if (dist(P.x, P.z, sx, sz) < 4) P.takeDamage(15, sx, sz);
-              g.hud.showBig('WRONG WIRE! THE STALL WENT UP', '#ff8c1a', 1.6); m.timeLeft = Math.max(5, (m.timeLeft || 0) - 15);
+              g.hud.showBig('WRONG WIRE! THE STALL WENT UP', '#ff8c1a', 1.6);
             } }));
         });
         steps.push(act((g, m) => {
@@ -415,7 +415,7 @@ export function chapter7(H) {
     // =========================================================== 65
     65: {
       title: 'Sky Lantern Signal', atmo: 'night', target: 480,
-      brief: 'Rana\'s fireworks show is a trap for the whole beach. The signal for your friends to clear the crowd: sky lanterns on 5 rooftops across the city. Climb each roof and release a lantern before the countdown ends.',
+      brief: 'Rana\'s fireworks show is a trap for the whole beach. The signal for your friends to clear the crowd: sky lanterns on 5 rooftops across the city. Climb each roof and release a lantern.',
       next: 'The fireworks show. Rana\'s last stand.',
       build: (g, m) => {
         const roofs = rooftops(g, m, R5.map((r) => [r[0], r[1]]));
@@ -431,7 +431,7 @@ export function chapter7(H) {
       },
       steps: () => {
         const release = (g, m, x, y, z, v = 2.2) => { const mesh = lanternMesh(); mesh.position.set(x, y, z); g.scene.add(mesh); m.track(mesh); m.vars.lanterns.push({ mesh, v, ph: Math.random() * 6 }); };
-        const steps = [act((g, m) => { m.timer(300); g.hud.showBig('5 ROOFTOPS · 5 MINUTES', '#ffc531', 1.6); g.hud.toast('Take any car - the rooftops are all over the city'); })];
+        const steps = [act((g, m) => { m.timer(300); g.hud.showBig('5 ROOFTOPS · LIGHT THEM ALL', '#ffc531', 1.6); g.hud.toast('Take any car - the rooftops are all over the city'); })];
         [0, 1, 2, 3, 4].forEach((i) => {
           const r = R5[i];
           steps.push(climb({ x: r[2], z: r[3], text: `Rooftop ${i + 1} of 5: climb the ladder at ${r[5]} (tap CLIMB)`, to: (m) => [r[0], r[1], m.vars.tops[i]] }));

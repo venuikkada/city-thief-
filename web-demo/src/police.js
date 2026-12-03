@@ -7,8 +7,8 @@
 //   2 stars: cops SHOOT. 3 stars: SWAT team, more cars, ROADBLOCKS ahead of you.
 //   4-5 stars: a HELICOPTER with a searchlight, and SPIKE STRIPS in front of roadblocks.
 // POLICE TIMING (v10.1)
-//   The FIRST time he is wanted in a mission (or in free roam) the police come at once to catch him.
-//   After that they take 4 MINUTES to come again (POLICE COMING m:ss on screen) - nobody chases him
+//   v13: the police NEVER come at once - every time he is wanted they take 2-3 MINUTES to come
+//   (POLICE COMING m:ss on screen) - nobody chases him
 //   meanwhile: finish the job, grab a fast car, buy a NEW SIM (-1 star) or a NEW SHIRT (1-2 stars: they
 //   lose him). Just running away does not lose them: they know who he is and come to where he is. A cop
 //   he attacks fights back at once (with the cops next to him); scripted shoot-outs (the police are
@@ -38,7 +38,8 @@ import { dist, rotateTowards, yawOf, pushOutOfBox, moveTowards, clamp, pick } fr
 const UNITS_FOR_STARS = [2, 2, 3, 4, 5, 6];
 export const ARREST_TIME = 60;    // seconds to fight your way out when a cop grabs you
 export const GRACE_TIME = 120;    // v9.7: the first 2 minutes of a chase the police cannot kill or arrest him
-export const RESPONSE_TIME = 240; // v10.1: after the first chase, new wanted stars - the police need 4 minutes
+export const RESPONSE_MIN = 120, RESPONSE_MAX = 180;   // v13 (the player asked): the police take 2-3 minutes to come - every time
+export const responseTime = () => RESPONSE_MIN + Math.random() * (RESPONSE_MAX - RESPONSE_MIN);
 const HEAL_PER_COP = 20;          // health back for every cop Vikram takes down (gangsters: half)
 
 // Can a police unit at (ex, ez) facing (fx, fz) see the player?
@@ -109,9 +110,9 @@ export class Dispatch {
     this.sinceSeen = 0; this.outsideT = 0;
     if (was === 0) {
       this.chaseStart = this.game.time;
-      // v10.1: the first time the police come at once; after that they need 4 minutes.
-      const hm = this.game.mission && !this.game.mission.done && this.game.mission.hard;
-      this.respondT = now ? 0 : hm ? hm.policeIn() : this.responses === 0 ? 0 : RESPONSE_TIME;   // v11.5: by chapter (sooner after an alarm)
+      // v13: the police never come at once - every call takes 2-3 minutes (POLICE COMING m:ss). Only a
+      // scripted shoot-out where they are already there (holdStars) starts at once (see update).
+      this.respondT = responseTime();
       if (!this.respondT) { this.responses++; for (const c of this.game.policeCars) c.beginPursuit(); this.sendNear(12); }
     }
     if (!(this.respondT > 0)) {

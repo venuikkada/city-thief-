@@ -1095,7 +1095,6 @@ function showMemory(g, m) {
 function loopReset(g, m) {
   const V = m.vars;
   V.loop++;
-  if (V.loop > 8) { m.fail('Stuck in the time loop forever'); return; }
   document.body.classList.add('rewind'); setTimeout(() => document.body.classList.remove('rewind'), 1100);
   g.hud.showBig(`⏪ LOOP ${V.loop}`, '#8fe3ff', 1.4); g.music.whoosh();
   g.dispatch.clear(false);
@@ -1313,7 +1312,8 @@ export class MissionRunner {
     this.game.setMarker(x === null ? null : { x, z, r, moving, y });
     if (x !== null) this.markerBy = this.si;   // which step put it there (v10.2: cleared when that step is over)
   }
-  timer(sec) { this.timeLeft = sec; }
+  // v13 (the player asked): no time limits. The old limit is only kept to score FAST HANDS - no clock, no fail.
+  timer(sec) { this.timeLeft = null; this.timeLimit = sec; this.timeLimitAt = this.elapsed; }
   track(e) {
     if (e) {
       this.ents.push(e);
@@ -1380,10 +1380,7 @@ export class MissionRunner {
       const t = Math.floor(this.totalElapsed), mm = String(Math.floor(t / 60)).padStart(2, '0'), ss = String(t % 60).padStart(2, '0');
       g.hud.setClock(`ACT ${Math.max(1, this.act)}/3 · ${['', 'THE PLAN', 'THE JOB', 'THE GETAWAY'][Math.max(1, this.act)]} · ${mm}:${ss}`);
     }
-    if (this.timeLeft !== null && g.mode === 'play') {
-      this.timeLeft -= dt;
-      if (this.timeLeft <= 0) { this.fail(this.timerWhy || 'Time is up'); return; }
-    }
+    if (this.timeLeft !== null) this.timeLeft = null;   // v13: no mission clock (a script that sets one is ignored)
     if (this.hard) { try { this.hard.update(dt); } catch (e) { console.warn('hard', e); } }
     if (this.def.watch && this.inJob) this.def.watch(g, this, dt);
     // v11: mission props that move (saris in the wind, the train, cable cars, the giant wheel...).

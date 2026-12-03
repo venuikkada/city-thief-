@@ -146,7 +146,7 @@ class Game {
     const manager = new THREE.LoadingManager();
     manager.onProgress = (url, loaded, total) => onProgress(loaded / total);
     const [sky, seaTex] = await Promise.all([
-      new RGBELoader(manager).loadAsync('assets/sky/sunset_1k.hdr'),
+      new RGBELoader(manager).loadAsync('assets/sky/sky_256.hdr')   /* v13: 33 KB (was a 1.4 MB 1024x512) */,
       new THREE.TextureLoader(manager).loadAsync('assets/tex/waternormals.jpg'),
       loadCharacters(manager),
     ]);

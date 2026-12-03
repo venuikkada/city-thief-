@@ -171,10 +171,7 @@ export class Jobs {
     }
     J.away = 0;
     if (T.gap != null) { T.gap -= dt; if (T.gap <= 0) this.next(); this.show(T.obj); return; }
-    if (T.timer != null && T.stage < 9) {
-      T.timer -= dt;
-      if (T.timer <= 0) { this.fail(T.late || 'Too late!'); return; }
-    }
+    if (T.timer != null && T.stage < 9) T.timer = Math.max(0, T.timer - dt);   // v13: no time limit - the clock only sets the tip
     // Crashes: the passenger / patient complains.
     const cr = c.crashes || 0;
     if (cr > T.crash0) {
@@ -392,7 +389,7 @@ export class Jobs {
   show(obj) {
     const J = this.job, g = this.game, T = J.trip;
     const title = `${JOBS[J.kind].icon} ${J.car.type === 'auto' ? 'AUTO RICKSHAW' : JOBS[J.kind].title} · LEVEL ${J.level}`;
-    const clock = (T && T.timer != null && T.stage < 9 ? `⏱ ${fmtTime(T.timer)} · ` : '') + `EARNED ${rupees(J.earned)}`;
+    const clock = (T && T.timer > 0 && T.stage < 9 ? `TIP ⏱ ${fmtTime(T.timer)} · ` : '') + `EARNED ${rupees(J.earned)}`;
     const key = title + obj;
     if (key !== this.hud) { this.hud = key; g.hud.setMission(title, obj); }
     g.hud.setClock(clock);

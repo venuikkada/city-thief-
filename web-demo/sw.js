@@ -1,5 +1,5 @@
 // City Thief offline cache (made by tools/make-sw.py - do not edit by hand).
-const CACHE = 'citythief-93d097a8d2';
+const CACHE = 'citythief-c91d33173f';
 const FILES = [
   './assets/CREDITS.txt',
   './assets/icons/icon-180.png',
@@ -118,7 +118,7 @@ const FILES = [
   './assets/sfx/thunder.mp3',
   './assets/sfx/till.mp3',
   './assets/sfx/whiz.mp3',
-  './assets/sky/sunset_1k.hdr',
+  './assets/sky/sky_256.hdr',
   './assets/tex/waternormals.jpg',
   './css/game.css',
   './index.html',

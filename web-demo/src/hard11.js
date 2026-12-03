@@ -46,7 +46,7 @@ export const CHALLENGES = {
   heads: { text: 'SHARPSHOOTER: 5 headshots', check: (m) => (m.stats.heads || 0) >= 5 },
   tough: { text: 'IRON BODY: never drop below half health', check: (m) => (m.hard ? m.hard.minHp : 1) >= 0.5 },
   carok: { text: 'CLEAN WHEELS: getaway car under 30% damage', check: (m) => (m.hard ? m.hard.carDmg : 0) <= 0.3 },
-  quick: { text: 'FAST HANDS: finish the job with 60 s on the clock', check: (m) => m.hard && m.hard.left2 != null && m.hard.left2 >= 60 },
+  quick: { text: 'FAST HANDS: finish the job fast (1 minute to spare)', check: (m) => m.hard && m.hard.left2 != null && m.hard.left2 >= 60 },
   smoke: { text: 'SMOKE: lose the police within 60 s', check: (m) => m.hard && m.hard.loseT != null && m.hard.loseT <= 60 },
   silent: { text: 'SILENT PLAN: no shots fired in Act 1', check: (m) => m.hard && !m.hard.shots1 },
   untouch: { text: 'UNTOUCHABLE: take less than 150 damage', check: (m) => (m.stats.hurt || 0) < 150 },
@@ -381,7 +381,7 @@ function fakeLootStep(A) {
       m.hard.twistsDone.push('fakeloot');
       m.timer(Math.round((ch >= 5 ? 180 : 200) + (m.easyRetry ? 30 : 0)));   // a real way to fail: they move the real one
       m.timerWhy = 'They moved the real loot - it is lost';
-      g.hud.toast(`Find the real one in ${Math.round(m.timeLeft)} s - before ${VILLAIN(ch)}'s men move it!`, 4);
+      g.hud.toast(`Find the real one - before ${VILLAIN(ch)}'s men move it!`, 4);
     },
     update: (g, m, dt) => {
       const P = g.player, open = spots.filter((s) => !s.done);

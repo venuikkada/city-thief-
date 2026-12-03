@@ -369,7 +369,7 @@ export function chapter2(H) {
     18: {
       title: 'Bomb on Bus 9', atmo: 'day', target: 540,
       unbuild: (g, m) => { g.player.plat = null; },
-      brief: 'Rana planted a bomb on Bus 9 to blame you. Drive right next to the moving bus, jump onto its roof and defuse the bomb before the timer ends.',
+      brief: 'Rana planted a bomb on Bus 9 to blame you. Drive right next to the moving bus, jump onto its roof and defuse the bomb.',
       next: 'Tonight: the Marine Palace vault...',
       A: {
         meet: ['chai', 'RAVI', 'ravi', ['Rana planted a bomb on Bus 9 - and told the news it was you!', 'The bus cannot stop or it blows. Catch it, get on it, cut the wires.'], 'No time to waste.'],

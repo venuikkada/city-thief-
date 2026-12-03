@@ -122,8 +122,7 @@ export function crowdFind(o) {
       if (found) return true;
       const P = g.player;
       t -= dt;
-      g.hud.setProgress(`FIND HIM · ${Math.ceil(t)}s · clue: ${o.clue}`, Math.max(0, t / o.sec), t < 10 ? '#ff5a4d' : '#ffc531');
-      if (t <= 0) { m.fail(o.failText || 'Time is up - he slipped away'); return false; }
+      g.hud.setProgress(`FIND HIM · clue: ${o.clue}`, checked.size / Math.max(1, m.vars.crowd.length), '#ffc531');   // v13: no clock
       m.vars.crowd.forEach((p, i) => {
         if (checked.has(i) || P.inCar || dist(P.x, P.z, p.x, p.z) > 1.7) return;
         checked.add(i);
@@ -170,20 +169,19 @@ export function pickRight(o) {
       if (done) return true;
       const P = g.player;
       t -= dt;
-      if (t <= 0) { m.fail(o.failText || 'Too slow - the dabbawala came back'); return false; }
       let best = -1, bd = 0.7;
       for (const it of m.vars.items) { if (it.gone) continue; const d = dist(P.x, P.z, it.x, it.z); if (d < bd) { bd = d; best = it.i; } }
       if (best !== cur) { cur = best; hold = 0; }
       if (cur >= 0 && !P.inCar) {
         hold += dt;
-        g.hud.setProgress(`CHECKING THIS ONE... (stay close) · ${Math.ceil(t)}s`, hold / (o.hold || 1.2), '#ffc531');
+        g.hud.setProgress('CHECKING THIS ONE... (stay close)', hold / (o.hold || 1.2), '#ffc531');
         if (hold >= (o.hold || 1.2)) {
           const it = m.vars.items[cur]; it.gone = true; hold = 0;
           if (cur === o.right) { done = true; g.hud.hideProgress(); g.hud.showBig(o.rightBig || 'THE RIGHT ONE!', '#4dff66', 1.4); if (o.onRight) o.onRight(g, m); }
           else { wrong++; t -= o.wrongCost ?? 8; g.hud.popup('WRONG ONE! (-8 s)', 'bad'); if (o.onWrong) o.onWrong(g, m, wrong); }
           cur = -1;
         }
-      } else g.hud.setProgress(`${o.short || 'Find the marked one'} · ${Math.ceil(t)}s`, Math.max(0, t / o.sec), t < 12 ? '#ff5a4d' : '#7dff8a');
+      } else g.hud.setProgress(o.short || 'Find the marked one', 1, '#7dff8a');
       return false;
     },
     end: (g, m) => { g.hud.hideProgress(); m.marker(null); },
