@@ -133,6 +133,7 @@ html, body {
 #btn-exit      { right: max(124px, calc(env(safe-area-inset-right) + 124px)); bottom: 106px; }
 #btn-horn      { right: max(202px, calc(env(safe-area-inset-right) + 202px)); bottom: 70px; }
 #btn-cam       { right: max(12px, env(safe-area-inset-right)); top: 114px; }
+#btn-radio     { right: max(12px, env(safe-area-inset-right)); top: 166px; }
 
 /* Cutscene */
 #letterbox { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
@@ -474,7 +475,7 @@ body.flashback #game canvas { filter: sepia(0.35) saturate(0.85) contrast(1.05);
    (Settings > CUSTOMIZE CONTROLS can still move any of them.) */
 body.drive-buttons #btn-gas, body.drive-buttons #btn-brake, body.drive-buttons #btn-left, body.drive-buttons #btn-right,
 body.drive-buttons #btn-handbrake, body.drive-buttons #btn-horn, body.drive-buttons #btn-carfire, body.drive-buttons #btn-exit,
-body.drive-buttons #btn-cam, body.drive-buttons #btn-boost, body.drive-buttons #btn-drivemode {
+body.drive-buttons #btn-cam, body.drive-buttons #btn-radio, body.drive-buttons #btn-boost, body.drive-buttons #btn-drivemode {
   right: auto; bottom: auto; translate: -50% -50%;
 }
 body.drive-buttons #btn-gas, body.drive-buttons #btn-brake, body.drive-buttons #btn-left, body.drive-buttons #btn-right {
@@ -489,6 +490,7 @@ body.drive-buttons #btn-brake { left: 17.2%; top: 77.5%; }
 body.drive-buttons #btn-handbrake { left: max(9%, calc(env(safe-area-inset-left) + 30px)); top: 64%; }
 body.drive-buttons #btn-boost { left: max(9%, calc(env(safe-area-inset-left) + 30px)); top: 88%; }
 body.drive-buttons #btn-cam   { left: 25%; top: 86%; }
+body.drive-buttons #btn-radio { left: 31.5%; top: 86%; }
 body.drive-buttons #btn-left  { left: 69.4%; top: 69.5%; }
 body.drive-buttons #btn-right { left: 82.3%; top: 69.5%; }
 body.drive-buttons #btn-horn  { left: min(91.9%, calc(100% - env(safe-area-inset-right) - 32px)); top: 69.5%; }
@@ -499,11 +501,11 @@ body.drive-buttons #btn-handbrake, body.drive-buttons #btn-horn, body.drive-butt
   width: calc(46px * var(--bs)); height: calc(46px * var(--bs)); background: rgba(18, 20, 24, 0.42); border: 2px solid rgba(255, 255, 255, 0.85);
 }
 body.drive-buttons #btn-carfire { background: rgba(160, 20, 15, 0.42); border-color: rgba(255, 160, 150, 0.9); }
-body.drive-buttons #btn-exit, body.drive-buttons #btn-cam, body.drive-buttons #btn-boost {
+body.drive-buttons #btn-exit, body.drive-buttons #btn-cam, body.drive-buttons #btn-radio, body.drive-buttons #btn-boost {
   width: calc(40px * var(--bs)); height: calc(40px * var(--bs)); border-radius: 50%; background: rgba(18, 20, 24, 0.45); border: 2px solid rgba(255, 255, 255, 0.75);
 }
 body.drive-buttons #btn-boost { background: rgba(20, 90, 200, 0.45); border-color: rgba(150, 200, 255, 0.9); }
-body.drive-buttons #btn-exit svg, body.drive-buttons #btn-cam svg, body.drive-buttons #btn-boost svg { width: calc(20px * var(--bs)); height: calc(20px * var(--bs)); }
+body.drive-buttons #btn-exit svg, body.drive-buttons #btn-cam svg, body.drive-buttons #btn-radio svg, body.drive-buttons #btn-boost svg { width: calc(20px * var(--bs)); height: calc(20px * var(--bs)); }
 /* Small text under a button (like "Brake", "Exit Vehicle") */
 body.drive-buttons #hud .hud-btn[data-label]::after {
   content: attr(data-label); position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%);
@@ -516,7 +518,7 @@ body.drive-buttons #hud.car #speedo span { font-size: 9px; }
 @media (max-height: 430px) {
   body.drive-buttons #btn-gas, body.drive-buttons #btn-brake, body.drive-buttons #btn-left, body.drive-buttons #btn-right { width: calc(58px * var(--bs)); height: calc(58px * var(--bs)); }
   body.drive-buttons #btn-handbrake, body.drive-buttons #btn-horn, body.drive-buttons #btn-carfire { width: calc(42px * var(--bs)); height: calc(42px * var(--bs)); }
-  body.drive-buttons #btn-exit, body.drive-buttons #btn-cam, body.drive-buttons #btn-boost { width: calc(36px * var(--bs)); height: calc(36px * var(--bs)); }
+  body.drive-buttons #btn-exit, body.drive-buttons #btn-cam, body.drive-buttons #btn-radio, body.drive-buttons #btn-boost { width: calc(36px * var(--bs)); height: calc(36px * var(--bs)); }
   body.drive-buttons #hud.car #speedo { font-size: 15px; }
 }
 

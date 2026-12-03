@@ -1048,6 +1048,46 @@ export class ThirdPersonCamera {
     return best;
   }
 
+  // v13: the special car cameras. Returns true when it placed the camera itself.
+  carView(dt, car, D, sp) {
+    const g = this.game, W = g.world, cam = this.cam, fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
+    const base = (car.y || 0);
+    let fov = 62;
+    if (g.carCam === 'hood') {
+      const h = car.flies ? 1.7 : car.twoWheel ? 1.45 : Math.max(1.15, car.halfL > 3 ? 2.4 : 1.25);
+      let fwd = car.twoWheel ? 0.2 : car.halfL * 0.45;
+      fwd = Math.max(0, Math.min(fwd, W.rayCast(car.x, base + h, car.z, fx, 0, fz, fwd + 0.4) - 0.4));   // never inside a wall
+      cam.position.set(car.x + fx * fwd, base + h, car.z + fz * fwd);
+      const pitch = (car.mesh.rotation.x || 0), roll = (car.mesh.rotation.z || 0);
+      cam.up.set(Math.cos(car.yaw) * roll * 0.6, 1, -Math.sin(car.yaw) * roll * 0.6).normalize();
+      cam.lookAt(cam.position.x + fx * 10, cam.position.y - 0.6 - pitch * 10, cam.position.z + fz * 10);
+      cam.up.set(0, 1, 0);
+      fov = 70 + Math.min(12, sp * 0.35) + this.fovKick;
+      this.fovKick = moveTowards(this.fovKick, D.boosting ? 12 : 0, 30 * dt);
+    } else {
+      // Cinematic: a spot ahead beside the road; the camera waits there and follows him as he goes past.
+      this.cineT = (this.cineT || 0) - dt;
+      const S = this.cine;
+      const far = !S || Math.hypot(S.x - car.x, S.z - car.z) > 42 || this.cineT <= 0;
+      if (far) {
+        const kind = Math.floor(Math.random() * 3), ahead = 14 + Math.min(26, sp * 1.4), side = (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 4);
+        let x = car.x + fx * ahead - fz * side, z = car.z + fz * ahead + fx * side;
+        if (kind === 2) { x = car.x - fz * side * 0.6 - fx * 3; z = car.z + fx * side * 0.6 - fz * 3; }   // close side shot that tracks along
+        const gy = W.groundAt(x, z, base + 3);
+        this.cine = { x, z, y: Math.max(gy, base) + (kind === 1 ? 6 + Math.random() * 5 : car.flies ? 4 : 1.1), kind, side };
+        this.cineT = kind === 2 ? 3.2 : 5.5;
+      }
+      const C = this.cine;
+      if (C.kind === 2) { C.x += (car.x - fz * C.side * 0.6 - fx * 2 - C.x) * Math.min(1, dt * 3); C.z += (car.z + fx * C.side * 0.6 - fz * 2 - C.z) * Math.min(1, dt * 3); }
+      if (W.rayCast(C.x, C.y, C.z, (car.x - C.x), (base + 1 - C.y), (car.z - C.z), 1) < 0.98) this.cineT = Math.min(this.cineT, 0.6);   // a wall in the way: cut soon
+      cam.position.set(C.x, C.y, C.z);
+      cam.lookAt(car.x + fx * 1.5, base + 0.9, car.z + fz * 1.5);
+      fov = C.kind === 1 ? 45 : C.kind === 2 ? 58 : 38 + Math.min(14, Math.hypot(C.x - car.x, C.z - car.z) * 0.4);
+    }
+    if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = lerp(cam.fov, fov, 1 - Math.exp(-6 * dt)); cam.updateProjectionMatrix(); }
+    return true;
+  }
+
   update(dt, look) {
     const g = this.game, P = g.player, W = g.world;
     const firing = g.time - P.lastShot < 0.8;
@@ -1110,7 +1150,9 @@ export class ThirdPersonCamera {
       // Big vehicles (bus, truck) get the camera further back and higher. (v12: aircraft a bit more)
       const big = Math.max(0, car.halfL - 2.3);
       px = car.x; py = (car.y || 0) + 1.7 + big * 0.45 + (car.flies ? 1.2 : 0); pz = car.z;   // v12: (car.y) roads up in the hills
-      wantDist = (g.carCamFar ? 9.5 : 6.4) + big * 1.6 + Math.min(3, sp * 0.08) + (car.flies ? 4.5 : 0);
+      wantDist = (g.carCam === 'far' ? 9.5 : 6.4) + big * 1.6 + Math.min(3, sp * 0.08) + (car.flies ? 4.5 : 0);
+      // v13: HOOD view (from the bonnet, looking ahead) and CINEMATIC view (roadside shots that cut every few seconds).
+      if (g.carCam === 'hood' || g.carCam === 'cine') { if (this.carView(dt, car, D, sp)) { P.placeViewmodel(dt); return; } }
       wantShoulder = 0;
       this.fovKick = moveTowards(this.fovKick, D.boosting ? 12 : 0, 30 * dt);
       fovBase = 62 + Math.min(14, sp * 0.45) + this.fovKick;

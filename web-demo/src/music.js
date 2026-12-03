@@ -55,7 +55,13 @@ export class Music {
 
   // v9.9: just walking around the music stays soft in the background (like GTA / PUBG on foot);
   // missions, chases and fights play it full.
-  vol() { return this.enabled ? 0.7 * (this.level === 0 ? 0.85 : 1) * (this.vd ? 0.6 : 1) : 0; }   // v11.4: exploring music clearly audible (was half)
+  vol() { return this.enabled && !this.radioOn ? 0.7 * (this.level === 0 ? 0.85 : 1) * (this.vd ? 0.6 : 1) : 0; }
+  // v13: the car radio is playing: the score steps aside (and stops making notes).
+  radioDuck(on) {
+    if (!!on === !!this.radioOn) return;
+    this.radioOn = !!on;
+    if (this.out) this.out.gain.setTargetAtTime(this.vol(), this.ctx.currentTime, on ? 0.3 : 1.5);
+  }   // v11.4: exploring music clearly audible (was half)
   // v10.4: softer while Vikram speaks, so his words are clear.
   voiceDuck(on) {
     if (!!on === !!this.vd) return;
@@ -103,7 +109,7 @@ export class Music {
   }
 
   play(s, t) {
-    if (this.quiet) return;   // another drum (the baraat) is playing
+    if (this.quiet || this.radioOn) return;   // another drum (the baraat) is playing / v13: the car radio
     const L = this.level;
     // Tabla always (quieter in big fights where the drums take over).
     const tb = TABLA[s];

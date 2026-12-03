@@ -947,7 +947,36 @@ const V12 = { bike: buildBike, scooter: buildScooter, policejeep: buildJeep, fir
 
 // ---------- One shared material per paint colour (lights, glass, chrome are in the vertex data) ----------
 const paintCache = new Map();
-export function carMaterial(hex) {
+// v13: damage you can see. dmg 1 = dents + cracked glass, 2 = badly smashed (bigger dents, shattered glass, soot).
+// The dents move the body in the shader (a smooth pattern, bigger at the bumpers), so the shared car models
+// are never copied; the cracks are a cell pattern drawn on the glass. One extra shader for all damaged cars.
+const DMG_VERT = `
+uniform float uDent;
+varying vec3 vDmgP;
+float dentN(vec3 p) {
+  float a = sin(p.x * 3.7 + 1.3) * sin(p.y * 4.1 + 0.4) * sin(p.z * 2.3 + 2.2);
+  float b = sin(p.x * 7.9 + 0.2) * sin(p.z * 6.1 + 1.1) * sin(p.y * 5.3);
+  return clamp(max(a, 0.0) * 1.1 + b * 0.35 + smoothstep(1.3, 2.4, abs(p.z)) * 0.9, -0.3, 1.6);
+}
+vec3 dentDir(vec3 p) { return normalize(vec3(p.x, (p.y - 0.8) * 0.7, p.z * 0.6) + vec3(1e-4)); }
+`;
+const DMG_FRAG = `
+uniform float uCrack;
+varying vec3 vDmgP;
+vec3 dmgHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+float crackN(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  float d1 = 8.0, d2 = 8.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+    vec3 o = vec3(float(x), float(y), float(z)), r = o + dmgHash(i + o) - f;
+    float d = dot(r, r);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  return sqrt(d2) - sqrt(d1);
+}
+`;
+export function carMaterial(hex, dmg = 0) {
+  if (dmg) return damagedMaterial(hex, dmg);
   if (paintCache.has(hex)) return paintCache.get(hex);
   const m = new THREE.MeshPhysicalMaterial({ color: hex, vertexColors: true, metalness: 0.45, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05 });
   m.userData.paint = hex;   // v12: Ravi's garage resprays a car by swapping its paint materials
@@ -963,6 +992,47 @@ export function carMaterial(hex) {
   };
   m.customProgramCacheKey = () => 'cityThiefCar';
   paintCache.set(hex, m);
+  return m;
+}
+function damagedMaterial(hex, dmg) {
+  const key = hex + ':' + dmg;
+  if (paintCache.has(key)) return paintCache.get(key);
+  const base = carMaterial(hex);
+  const m = base.clone();
+  m.userData.paint = hex; m.userData.dmg = dmg;
+  const dent = dmg >= 2 ? 0.1 : 0.045, crack = dmg >= 2 ? 1 : 0.55, soot = dmg >= 2 ? 0.35 : 0.1;
+  m.onBeforeCompile = (sh) => {
+    base.onBeforeCompile(sh);
+    sh.uniforms.uDent = { value: dent }; sh.uniforms.uCrack = { value: crack }; sh.uniforms.uSoot = { value: soot };
+    sh.vertexShader = DMG_VERT + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        { const float e = 0.06; float d0 = dentN(position);
+          vec3 gr = vec3(dentN(position + vec3(e, 0.0, 0.0)) - d0, dentN(position + vec3(0.0, e, 0.0)) - d0, dentN(position + vec3(0.0, 0.0, e)) - d0) / e;
+          objectNormal = normalize(objectNormal + uDent * 1.6 * (gr - dot(gr, objectNormal) * objectNormal)); }`)
+      .replace('vPbr = pbr;', 'vPbr = pbr;\nvDmgP = position;\ntransformed -= dentDir(position) * uDent * dentN(position);');
+    sh.fragmentShader = DMG_FRAG + 'uniform float uSoot;\n' + sh.fragmentShader
+      .replace('diffuseColor.rgb = mix(vColor, diffuseColor.rgb * vColor, vPbr.y);\n#endif',
+        `diffuseColor.rgb = mix(vColor, diffuseColor.rgb * vColor, vPbr.y);
+#endif
+        float glassK = step(vPbr.x, 0.01) * step(abs(vPbr.z - 0.1), 0.004) * step(mod(vPbr.w, 10.0), 0.05) * step(vPbr.y, 0.5);
+        float crackLine = 0.0;
+        if (glassK > 0.5) {
+          float e1 = crackN(vDmgP * 5.5), e2 = crackN(vDmgP * 11.0 + 3.1);
+          crackLine = (1.0 - smoothstep(0.0, 0.05, e1)) * uCrack + (1.0 - smoothstep(0.0, 0.05, e2)) * max(0.0, uCrack - 0.6) * 0.8;
+          crackLine = clamp(crackLine, 0.0, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.66, 0.7), crackLine);
+          diffuseColor.rgb += vec3(0.05) * max(0.0, uCrack - 0.6);   // badly smashed glass goes a little frosty
+        } else {
+          // Dirt splashed low on the body, and bright scrapes along the sides (paint scratched off).
+          float low = 1.0 - smoothstep(0.25, 0.95, vDmgP.y);
+          float scr = smoothstep(0.93, 0.99, sin(vDmgP.y * 47.0 + sin(vDmgP.z * 2.7) * 3.0) * 0.5 + 0.5) * smoothstep(0.2, 0.8, sin(vDmgP.z * 1.9 + vDmgP.x * 0.7) * 0.5 + 0.5);
+          diffuseColor.rgb *= 1.0 - uSoot * 1.4 * low;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.56, 0.58), scr * uSoot * 2.0 * vPbr.y);
+        }`)
+      .replace('float roughnessFactor = vPbr.z;', 'float roughnessFactor = min(1.0, vPbr.z + crackLine * 0.55);');
+  };
+  m.customProgramCacheKey = () => 'cityThiefCarDmg';
+  paintCache.set(key, m);
   return m;
 }
 

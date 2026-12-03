@@ -233,7 +233,7 @@ export class Shops {
         const wanted = g.dispatch.active, price = wanted ? 900 : 500;
         return [
           { icon: '🔧', name: 'REPAIR', desc: `Car health ${Math.round(c.health)}%`, btn: `REPAIR ${rupees(250)}`, off: c.health >= 99 || g.save.coins < 250,
-            act: () => { if (!this.side.spend(250)) return; c.health = 100; c.crashes = 0; c.warnLvl = 0; g.hud.popup('CAR REPAIRED', 'bonus'); g.audio.reload(0.8, 'rifle'); } },
+            act: () => { if (!this.side.spend(250)) return; c.health = 100; c.crashes = 0; c.warnLvl = 0; if (c.damageLook) c.damageLook(); g.hud.popup('CAR REPAIRED', 'bonus'); g.audio.reload(0.8, 'rifle'); } },
           { icon: '🎨', name: 'RESPRAY', desc: wanted ? 'A new colour - the police lose your car (if no cop sees you here)' : 'A new colour for your ride', btn: `RESPRAY ${rupees(price)}`, off: g.save.coins < price,
             act: () => {
               if (wanted && copsNear()) { g.hud.toast('Too hot! The cops are watching - lose them first', 2.6); return; }
@@ -241,6 +241,7 @@ export class Shops {
               const hex = pickOne(CAR_COLORS.filter((h) => h !== c.color)), mat = carMaterial(hex);
               c.mesh.traverse((o) => { if (o.isMesh && o.material && o.material.userData && o.material.userData.paint !== undefined && o.material.userData.paint !== 0xffffff) o.material = mat; });
               c.color = hex;
+              if (c.vehicle && c.vehicle.body) { const d = c.health < 40 ? 2 : c.health < 75 ? 1 : 0, bm = c.vehicle.body.material; if (d && bm.userData && bm.userData.paint === hex) c.vehicle.body.material = carMaterial(hex, d); }   // v13: the dents stay
               g.hud.popup('NEW COLOUR', 'bonus');
               if (wanted) { g.dispatch.clear(false); g.hud.showBig('THE POLICE LOST YOUR CAR', '#4dff66', 2.2); }
             } },

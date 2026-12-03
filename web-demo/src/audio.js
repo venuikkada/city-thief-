@@ -16,6 +16,23 @@ const GUN_SAMPLE = { pistol: 'gun_pistol', gold: 'gun_gold', smg: 'gun_smg', rif
 const GUN_VOL = { pistol: 0.8, gold: 0.85, smg: 0.62, rifle: 0.78, dmr: 0.85, sniper: 1, shotgun: 0.95 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
+// v13: every kind of vehicle has its own engine - pitch (rate), rev range (span), tone (lp), loudness (vol)
+// and, for 2-strokes and diesels, a "phat-phat" beat (putt = depth, puttHz = beats per second at idle).
+const ENG = {
+  car: { rate: 1, span: 1, lp: 1, vol: 1, putt: 0, puttHz: 0 },
+  sports: { rate: 1.12, span: 1.25, lp: 1.35, vol: 1.1, putt: 0, puttHz: 0 },
+  auto: { rate: 0.92, span: 0.65, lp: 0.7, vol: 0.95, putt: 0.75, puttHz: 11 },
+  bike: { rate: 1.3, span: 1.45, lp: 1.4, vol: 1, putt: 0.25, puttHz: 22 },
+  scooter: { rate: 1.42, span: 0.8, lp: 1.1, vol: 0.8, putt: 0.35, puttHz: 26 },
+  heavy: { rate: 0.58, span: 0.55, lp: 0.55, vol: 1.15, putt: 0.3, puttHz: 7 },
+  tractor: { rate: 0.55, span: 0.45, lp: 0.5, vol: 1.1, putt: 0.85, puttHz: 6 },
+  van: { rate: 0.88, span: 0.9, lp: 0.85, vol: 1, putt: 0, puttHz: 0 },
+  boat: { rate: 0.8, span: 0.95, lp: 0.6, vol: 0.9, putt: 0.2, puttHz: 9 },
+  none: { rate: 1, span: 1, lp: 1, vol: 0, putt: 0, puttHz: 0 },
+};
+const ENG_OF = { sports: 'sports', auto: 'auto', bike: 'bike', scooter: 'scooter', truck: 'heavy', bus: 'heavy', firetruck: 'heavy',
+  tractor: 'tractor', van: 'van', ambulance: 'van', boat: 'boat', fishboat: 'boat', camelcart: 'none' };
+
 export class GameAudio {
   constructor() {
     this.ctx = null;
@@ -143,6 +160,10 @@ export class GameAudio {
       this.engFilter2 = this.ctx.createBiquadFilter(); this.engFilter2.type = 'lowpass'; this.engFilter2.frequency.value = 1800;
       e.g.disconnect(); e.g.connect(this.engFilter2).connect(this.master);
       if (this.engGain) this.engGain.gain.value = 0;   // the made-in-code engine is not needed now
+      // v13: the "phat-phat" of 2-strokes and diesels: a slow beat on the engine's volume.
+      this.puttO = this.ctx.createOscillator(); this.puttO.type = 'triangle'; this.puttO.frequency.value = 10;
+      this.puttD = this.ctx.createGain(); this.puttD.gain.value = 0;
+      this.puttO.connect(this.puttD).connect(e.g.gain); this.puttO.start();
     }
     if (this.loop('siren') && this.siren) this.siren.disconnect();
     // v10.4: the made-in-code city rumble is not needed under the real recordings (it was a muddy hum).
@@ -365,13 +386,16 @@ export class GameAudio {
   engineLevel(speed01, throttle) {
     if (!this.enabled || !this.engineOn) return;
     const t = this.ctx.currentTime, e = this.loops.engine;
+    const T = this.engT || ENG.car;
     if (e) {
-      e.src.playbackRate.setTargetAtTime(0.62 + speed01 * 1.05 + throttle * 0.22, t, 0.12);
-      e.g.gain.setTargetAtTime(0.13 + throttle * 0.12 + speed01 * 0.07, t, 0.1);
-      if (this.engFilter2) this.engFilter2.frequency.setTargetAtTime(900 + speed01 * 2600 + throttle * 1500, t, 0.1);
+      e.src.playbackRate.setTargetAtTime((0.62 + speed01 * 1.05 * T.span + throttle * 0.22) * T.rate, t, 0.12);
+      const gv = (0.13 + throttle * 0.12 + speed01 * 0.07) * T.vol;
+      e.g.gain.setTargetAtTime(gv, t, 0.1);
+      if (this.engFilter2) this.engFilter2.frequency.setTargetAtTime((900 + speed01 * 2600 + throttle * 1500) * T.lp, t, 0.1);
+      if (this.puttD) { this.puttD.gain.setTargetAtTime(gv * T.putt, t, 0.1); this.puttO.frequency.setTargetAtTime(T.puttHz * (1 + speed01 * 1.6 + throttle * 0.35) + 0.01, t, 0.1); }
       return;
     }
-    const f = 42 + speed01 * 120 + throttle * 18;
+    const f = (42 + speed01 * 120 * T.span + throttle * 18) * T.rate;
     this.engOsc1.frequency.setTargetAtTime(f, t, 0.08);
     this.engOsc2.frequency.setTargetAtTime(f * 1.015, t, 0.08);
     this.engFilter.frequency.setTargetAtTime(400 + speed01 * 900 + throttle * 300, t, 0.08);
@@ -461,13 +485,57 @@ export class GameAudio {
     this.heliGain.gain.setTargetAtTime(v * 0.4, t, 0.4);
   }
 
+  // v13: which engine he hears (the vehicle he just got into).
+  engineType(type) { this.engT = ENG[ENG_OF[type] || 'car']; this.hornType = type; }
+
+  // v13: desi horns made in code. bike/scooter: "peep-peep"; auto: the rubber-bulb "paam-paam";
+  // trucks and buses: a musical "Horn OK Please" tune; boats: a low "boooop". (Cars keep the recorded horn.)
+  desiHorn(type, volume) {
+    const ctx = this.ctx, t = ctx.currentTime, out = this.master;
+    const note = (wave, f0, f1, at, dur, v, bp, q) => {
+      const o = ctx.createOscillator(); o.type = wave; o.frequency.setValueAtTime(f0, at); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, at + dur);
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = bp; f.Q.value = q;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(v, at + 0.012); g.gain.setValueAtTime(v, at + dur - 0.03); g.gain.linearRampToValueAtTime(0.0001, at + dur);
+      o.connect(f).connect(g).connect(out); o.start(at); o.stop(at + dur + 0.02);
+    };
+    const v = 0.55 * volume;
+    if (type === 'bike' || type === 'scooter') {
+      for (const k of [0, 0.19]) { note('square', 540, 540, t + k, 0.13, v * 0.35, 1500, 1.2); note('square', 585, 585, t + k, 0.13, v * 0.25, 1700, 1.2); }
+    } else if (type === 'auto' || type === 'tractor' || type === 'camelcart') {
+      for (const k of [0, 0.32]) { note('sawtooth', 400, 318, t + k, 0.26, v * 0.75, 820, 3.5); note('sawtooth', 803, 640, t + k, 0.26, v * 0.25, 1300, 4); }
+    } else if (type === 'truck' || type === 'bus' || type === 'firetruck') {
+      const tune = [523, 659, 784, 1047, 784, 659];
+      tune.forEach((f, i) => { note('sawtooth', f, f, t + i * 0.13, 0.13, v * 0.4, f * 2, 1.5); note('square', f * 1.005, f * 1.005, t + i * 0.13, 0.13, v * 0.18, f * 3, 2); });
+    } else if (type === 'boat' || type === 'fishboat') {
+      note('sawtooth', 165, 158, t, 0.85, v * 0.9, 420, 1.6); note('sawtooth', 247, 238, t, 0.85, v * 0.45, 600, 1.6);
+    } else return false;
+    return true;
+  }
+
+  // v13: a car window smashing - a sharp crack, then little bits of glass tinkling down. vol 0..1.
+  glass(vol = 1) {
+    if (!this.enabled || !this.ctx || !this.noiseBuf) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const n = ctx.createBufferSource(); n.buffer = this.noiseBuf;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2600;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.32 * vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    n.connect(hp).connect(g).connect(this.master); n.start(t, Math.random() * 0.5); n.stop(t + 0.3);
+    for (let k = 0; k < 9; k++) {
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 2800 + Math.random() * 4400;
+      const tg = ctx.createGain(), tt = t + 0.04 + Math.random() * 0.5;
+      tg.gain.setValueAtTime(0.0001, tt); tg.gain.linearRampToValueAtTime(0.05 * vol, tt + 0.003); tg.gain.exponentialRampToValueAtTime(0.0005, tt + 0.07 + Math.random() * 0.1);
+      o.connect(tg).connect(this.master); o.start(tt); o.stop(tt + 0.25);
+    }
+  }
+
   // A car horn (Indian traffic!). volume 0..1. own = the player's car: it always answers the button.
   // Other cars honk at most once every 2.5 s all together - the street never turns into a horn concert.
-  horn(volume, own = false) {
+  horn(volume, own = false, type = null) {
     if (!this.enabled || volume <= 0.02) return;
     const now = this.ctx.currentTime, key = own ? 'lastOwnHorn' : 'lastHorn';
-    if (now - (this[key] ?? -99) < (own ? 0.6 : 2.5)) return;
+    if (now - (this[key] ?? -99) < (own ? (type === 'truck' || type === 'bus' || type === 'firetruck' ? 0.85 : type === 'boat' || type === 'fishboat' ? 0.95 : 0.6) : 2.5)) return;
     this[key] = now;
+    if (own && type && this.desiHorn(type, volume)) return;
     if (this.play('horn', { vol: (own ? 0.5 : 0.38) * volume, vary: 0.04 })) return;
     for (let k = 0; k < 2; k++) {
       const o = this.ctx.createOscillator(); o.type = 'square';

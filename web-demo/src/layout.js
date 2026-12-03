@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 
 // Buttons you can move (on foot / in car / both).
 const FOOT = ['btn-fire', 'btn-fire-l', 'btn-aim', 'btn-reload', 'btn-jump', 'btn-climb', 'btn-crouch', 'btn-enter', 'btn-pickup', 'btn-takedown', 'btn-weapon', 'btn-color', 'btn-dance', 'btn-bomb', 'btn-sight', 'interact'];
-const CAR = ['btn-gas', 'btn-brake', 'btn-left', 'btn-right', 'btn-handbrake', 'btn-boost', 'btn-carfire', 'btn-horn', 'btn-exit', 'btn-cam', 'btn-drivemode', 'btn-weapon'];
+const CAR = ['btn-gas', 'btn-brake', 'btn-left', 'btn-right', 'btn-handbrake', 'btn-boost', 'btn-carfire', 'btn-horn', 'btn-exit', 'btn-cam', 'btn-radio', 'btn-drivemode', 'btn-weapon'];
 const BOTH = ['btn-pause', 'btn-callcops'];
 
 export function loadLayout() {

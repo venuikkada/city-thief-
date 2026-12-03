@@ -22,6 +22,8 @@ import { MISSIONS, CHAPTERS, MissionRunner, loadSave, writeSave, missionCar, tar
 import { failTip } from './hard11.js';   // v11.5
 import { Director } from './director.js';
 import { Music } from './music.js';
+import { Radio } from './radio.js';
+import { Skids } from './skids.js';
 import { Rewards, RANKS, SHOP, DAILY, rankOf, rankProgress } from './rewards.js';
 import { WEAPONS, SIGHTS } from './weapons.js';
 import { Loot } from './loot.js';
@@ -171,6 +173,7 @@ class Game {
     this.waypoint = null;
 
     this.fx = new Effects(this.scene, quality);
+    this.skids = new Skids(this);   // v13: tyre marks + tyre smoke
     this.cars = []; this.policeCars = []; this.peds = []; this.officers = []; this.ambient = [];
     this.wheels = new WheelSystem(this);
     this.pickups = new Pickups(this);
@@ -184,6 +187,8 @@ class Game {
     this.hud = new Hud(this);
     this.voice = new Voice(this, settings);   // Vikram and everyone else speak (story: Indian English; reminders: the player's language)
     this.music = new Music(this.audio);
+    this.radio = new Radio(this.audio, settings, () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* fine */ } });   // v13: car radio
+    this.radio.game = this;
     this.rewards = new Rewards(this);
     this.interact = new Interact(this);
     this.folk = new Folk(this);             // v12: personalities, routines, reactions, panic spreading, stuck rule
@@ -196,7 +201,7 @@ class Game {
     this.loot = new Loot(this); this.loot.placeCity();                  // guns and scopes lying around, like PUBG (v9.7)
     this.ambience = new Ambience(this);     // far-away city hum, passing cars, birds, crickets, sea, police radio, shop fans
     // v10.7: the phone stopped the sound engine and a new one was built: music and background start again in it.
-    this.audio.onRebuild = () => { this.music.restart(); this.music.setEnabled(!!settings.music); this.ambience.reset(); this.audio.setMuted(!settings.sound || this.mode === 'paused'); };
+    this.audio.onRebuild = () => { this.music.restart(); this.radio.restart(); this.music.setEnabled(!!settings.music); this.ambience.reset(); this.audio.setMuted(!settings.sound || this.mode === 'paused'); };
 
     const n = COUNTS[quality];
     this.spawnTraffic(n.cars, n.police);
@@ -1095,6 +1100,7 @@ class Game {
     for (const c of this.cars) c.update(dt);
     for (const p of this.peds) p.update(dt);
     if (this.animals) this.animals.update(dt);
+    if (this.skids) this.skids.update(dt);
     for (const a of [...this.ambient]) if (!a.sleep) a.update(dt);   // (v12: far street life waits)
     for (const o of [...this.officers]) o.update(dt);
     this.pickups.update(dt);
@@ -1259,7 +1265,12 @@ class Game {
     if (this.side) this.side.update(dt, input);   // v12: jobs, races, shops, mela, street events, phone
     if (this.mode !== 'play') return;   // it started a mission (a flashback = cutscene mode)
     if (input.mapPressed) { this.openMap(); return; }
-    if (input.camPressed && P.inCar) this.carCamFar = !this.carCamFar;
+    if (input.camPressed && P.inCar) {   // v13: CHASE -> FAR -> HOOD -> CINEMATIC
+      const M = ['near', 'far', 'hood', 'cine'], i = (M.indexOf(this.carCam || 'near') + 1) % M.length;
+      this.carCam = M[i]; this.camera3p.cine = null;
+      this.hud.toast(['CAMERA: CHASE', 'CAMERA: FAR CHASE', 'CAMERA: HOOD', 'CAMERA: CINEMATIC'][i], 1.3);
+    }
+    if (input.radioPressed && P.inCar) this.radio.next();   // v13: next radio station
 
     this.simulate(dt);
     this.fleet.update(dt);       // v12: parked fleet + the ferry (before the platforms: the ferry deck moves first)

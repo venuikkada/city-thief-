@@ -250,7 +250,7 @@ function glowTexture(inner, outer) {
   return t;
 }
 
-class ParticlePool {
+export class ParticlePool {
   constructor(scene, count, size, additive, texture) {
     this.n = count; this.i = 0;
     this.pos = new Float32Array(count * 3).fill(-9999);

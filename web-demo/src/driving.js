@@ -116,6 +116,9 @@ export class Driving {
     if (car !== this.lastCar) g.dispatch.newCar();
     this.lastCar = car;
     g.audio.engine(true);
+    if (g.audio.engineType) g.audio.engineType(car.type);   // v13: every kind of vehicle sounds different
+    this.pitchS = 0; this.pitchV = 0; this.bodyPitch = 0; this.carVF = null; this.skidK = 0;
+    if (g.radio) g.radio.carOn(car);   // v13: the car radio
     if (g.mission && g.mission.onEnterCar) g.mission.onEnterCar(car);
   }
 
@@ -144,6 +147,7 @@ export class Driving {
     this.car = null; this.boosting = false; this.air = false;
     g.audio.carDoor(); g.audio.screech(0); g.audio.nitro(false);
     g.audio.engine(false);
+    if (g.radio) g.radio.carOff();
     g.camera3p.snapBehind();
     // (not with a car the mission needs: it would roll away and crash)
     const needed = car.missionCar || car.isPolice || (g.mission && (g.mission.ents.includes(car) || Object.values(g.mission.vars).includes(car)));
@@ -376,11 +380,29 @@ export class Driving {
 
     this.vertical(dt, vF);
     this.collide(dt);
+    // v13: tyres sliding or spinning: black marks on the road, tyre smoke and the screech.
+    let sk = 0;
+    const slideA = Math.abs(vL), spA = Math.abs(vF);
+    if (!this.air && !car.floats && !car.sinking && !dead) {
+      if (slideA > 2 && spA > 4) sk = Math.min(1, (slideA - 2) / 5);
+      if (hand && spA > 5) sk = Math.max(sk, 0.55);
+      if (brake > 0.6 && vF > 10) sk = Math.max(sk, 0.4);
+      if (throttle > 0.9 && vF >= 0 && vF < 4.5 && !car.twoWheel && s.mass <= 1.4) sk = Math.max(sk, 0.55 * (1 - vF / 4.5));   // burnout
+    }
+    this.skidK = sk;
+    if (g.skids) g.skids.drive(dt, car, sk, car.z < -238);
     this.scoring(dt, vF, vL);
     car.syncMesh();
     // Body: pitch with the jump, roll in turns and slides.
     const slope = this.air || car.floats ? 0 : this.slopePitch(car);
-    car.mesh.rotation.x = this.air ? -Math.atan2(this.vy, Math.max(4, Math.abs(vF))) * 0.6 : car.mesh.rotation.x + (slope - car.mesh.rotation.x) * Math.min(1, dt * 9);
+    this.bodyPitch = this.air ? -Math.atan2(this.vy, Math.max(4, Math.abs(vF))) * 0.6 : (this.bodyPitch || 0) + (slope - (this.bodyPitch || 0)) * Math.min(1, dt * 9);
+    // v13: weight on the springs - the nose dips when braking and lifts when speeding up (heavy ones move slower).
+    const accF = this.carVF == null ? 0 : (vF - this.carVF) / Math.max(dt, 1e-3); this.carVF = vF;
+    const wantP = this.air || car.floats ? 0 : clamp(-accF * 0.004, -0.04, 0.05) * (car.twoWheel ? 0.4 : 1);
+    const kS = 70 / Math.sqrt(s.mass || 1), kD = 2 * Math.sqrt(kS) * 0.5;
+    this.pitchV = (this.pitchV || 0) + ((wantP - (this.pitchS || 0)) * kS - this.pitchV * kD) * dt;
+    this.pitchS = clamp((this.pitchS || 0) + this.pitchV * dt, -0.07, 0.08);
+    car.mesh.rotation.x = this.bodyPitch + this.pitchS;
     if (slope && !this.air) { const k = 9.8 * Math.sin(-slope) * 0.55 * dt; this.vx -= nfx * k; this.vz -= nfz * k; }   // v12: hills pull a little
     car.mesh.rotation.z = -vL * 0.012 + yawRate * Math.abs(vF) * 0.0025;
     if (car.twoWheel) {   // v12: a bike leans into the turn
@@ -402,7 +424,7 @@ export class Driving {
     if (this.crashCooldown > 0) this.crashCooldown -= dt;
     if (this.ramCooldown > 0) this.ramCooldown -= dt;
     g.audio.engineLevel(Math.abs(vF) / s.top, Math.max(throttle, this.boosting ? 1.4 : 0));
-    if (input.horn) g.audio.horn(1, true);   // your own horn (not limited like the traffic's)
+    if (input.horn) g.audio.horn(1, true, car.type);   // your own horn (not limited like the traffic's); v13: the horn of this kind of vehicle
   }
 
   // v12: how much the road tilts under the car (nose up = negative, like the jump pitch). Flat in Navapur.
@@ -424,6 +446,17 @@ export class Driving {
       if (water > ground + 0.3) car.y = water - 0.2 + Math.sin(g.time * 2.3) * 0.05;
       else { car.y = ground; this.vx *= 0.9; this.vz *= 0.9; }   // run aground
       if (Math.abs(vF) > 3) { this.sprayT = (this.sprayT || 0) - dt; if (this.sprayT <= 0) { this.sprayT = 0.06; g.fx.wake(car.x - Math.sin(car.yaw) * car.halfL, water, car.z - Math.cos(car.yaw) * car.halfL); } }
+      if (vF > 6 && water > ground + 0.3) {   // v13: spray from the bow at speed
+        this.bowT = (this.bowT || 0) - dt;
+        if (this.bowT <= 0) {
+          this.bowT = g.quality === 'low' ? 0.08 : 0.045;
+          const k = Math.min(1, (vF - 6) / 14), fx = Math.sin(car.yaw), fz = Math.cos(car.yaw), rx = -fz, rz = fx;
+          for (const sd of [-1, 1]) {
+            const bx = car.x + fx * car.halfL * 0.62 + rx * sd * car.halfW * 0.95, bz = car.z + fz * car.halfL * 0.62 + rz * sd * car.halfW * 0.95;
+            for (let n = 0; n < 2; n++) g.fx.puffs.emit(bx, water + 0.25, bz, rx * sd * (1.5 + 3.5 * k * Math.random()) + fx * vF * 0.35, 1.6 + 3 * k * Math.random(), rz * sd * (1.5 + 3.5 * k * Math.random()) + fz * vF * 0.35, 0.92, 0.96, 1, 0.45 + Math.random() * 0.3, -9);
+          }
+        }
+      }
       return;
     }
     if (flood !== null && flood - W.groundAt(car.x, car.z) > 0.45) {   // car in deep flood water: barely moves
@@ -522,6 +555,18 @@ export class Driving {
       pitchVis = clamp((vF / 42) * 0.16 + acc * 0.02, -0.22, 0.3);
       bankVis = clamp(this.turnRate * 0.22 * Math.min(1, Math.abs(vF) / 10) + vL * 0.02, -0.4, 0.4);
       V.rotor.rotation.y += this.spin * 40 * dt; V.tailRotor.rotation.x += this.spin * 70 * dt;
+      if (this.spin > 0.4 && h < 16) {   // v13: rotor wash - dust or water spray blown out under it
+        this.washT = (this.washT || 0) - dt;
+        if (this.washT <= 0) {
+          this.washT = g.quality === 'low' ? 0.07 : 0.035;
+          const k = this.spin * (1 - h / 16), wet = W.waterAt(car.x, car.z) > W.groundAt(car.x, car.z) + 0.3;
+          for (let n = 0; n < 3; n++) {
+            const a = Math.random() * Math.PI * 2, r = 2.5 + Math.random() * 3, ox = Math.sin(a), oz = Math.cos(a), sp = 4 + 6 * k;
+            const c = wet ? 0.93 : 0.58;
+            (g.skids ? g.skids.smoke : g.fx.puffs).emit(car.x + ox * r, floor + 0.4, car.z + oz * r, ox * sp, wet ? 1.5 + Math.random() * 2 : 0.3 + Math.random() * 0.8, oz * sp, wet ? c - 0.02 : c + 0.1, wet ? c : c + 0.02, wet ? 1 : c - 0.08, 0.8 + Math.random() * 0.6, wet ? -6 : 0.15);
+          }
+        }
+      }
       V.rotor.userData.disc.material.opacity = Math.max(0, this.spin - 0.5) * 0.3;
       g.audio.myHeli = this.spin * 0.8; g.audio.heli(0);
       g.audio.engineLevel(0, 0);   // (the rotor is the sound)
@@ -654,7 +699,7 @@ export class Driving {
     const g = this.game;
     if (!g.rewards) return;
     const slide = Math.abs(vL), sp = Math.abs(vF);
-    g.audio.screech(!this.air && sp > 5 && slide > 2.6 ? Math.min(1, (slide - 2.6) / 5) : 0);   // tyres squeal in a slide
+    g.audio.screech((this.skidK || 0) > 0.12 ? Math.min(1, 0.15 + this.skidK * 0.85) : 0);   // tyres squeal: slides, handbrake, hard braking, burnouts (v13)
     if (!this.air && slide > 2.4 && sp > 7 && !this.car.wrecked) {
       this.driftT += dt; this.driftIdle = 0;
       this.driftMult = Math.min(5, 1 + Math.floor(this.driftT / 1.5));

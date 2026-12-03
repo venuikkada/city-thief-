@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { LINES, HALF_ROAD, LANE_OFF, STOP_BACK, FOOT_W, FOOT_TOP, ROAD_TOP, ROAD_W } from './world.js';
 import { clamp, lerp, moveTowards, rotateTowards, yawOf, dist, DEG, pick, angleDiff } from './util.js';
-import { makeVehicle, makeBeams, VEHICLE_SIZE, TRAFFIC_TYPES, CAR_COLORS, FLOATS, FLIES, TWO_WHEEL } from './vehicles.js';
+import { makeVehicle, makeBeams, VEHICLE_SIZE, TRAFFIC_TYPES, CAR_COLORS, FLOATS, FLIES, TWO_WHEEL, carMaterial } from './vehicles.js';
 
 // Head-light height (beam start) and cruising speed per vehicle type.
 const LIGHT_Y = { auto: 0.95, truck: 1.0, bus: 0.95, van: 0.75, ambulance: 0.75, suv: 0.78, police: 0.78, sports: 0.55, bike: 0.93, scooter: 1.1, policejeep: 0.92, firetruck: 1.05, plane: 2.1 };
@@ -464,6 +464,28 @@ export class Car {
       if (this.onWrecked) this.onWrecked();
     }
     if (this.wrecked && this.health < -70 && this.burnT > 0.3 && !this.playerControlled) this.burnT = 0.3;   // shot a lot more: it blows now
+    this.damageLook();
+  }
+
+  // v13: dents and cracked glass you can see (below 75% health), smashed below 40%. Glass bursts out when it gets worse.
+  damageLook() {
+    const b = this.vehicle && this.vehicle.body, m = b && b.material;
+    if (!m || this.exploded || !m.userData || m.userData.paint === undefined || FLIES.has(this.type)) return;
+    const lvl = this.health < 40 ? 2 : this.health < 75 ? 1 : 0, was = m.userData.dmg || 0;
+    if (lvl === was) return;
+    b.material = carMaterial(m.userData.paint, lvl);
+    if (lvl > was) {
+      const g = this.game, cam = g.camera.position;
+      if (Math.hypot(cam.x - this.x, cam.z - this.z) < 70) {
+        const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), y = (this.y || 0) + 1.25;
+        for (let k = 0; k < (lvl === 2 ? 26 : 14); k++) {
+          const e = Math.random() < 0.5 ? 1 : -1, s = (Math.random() - 0.5) * 2;
+          g.fx.sparks.emit(this.x + fx * this.halfL * 0.35 * e - fz * this.halfW * s, y + Math.random() * 0.3, this.z + fz * this.halfL * 0.35 * e + fx * this.halfW * s,
+            (Math.random() - 0.5) * 3, 0.5 + Math.random() * 2, (Math.random() - 0.5) * 3, 0.75, 0.85, 0.95, 0.5 + Math.random() * 0.4);
+        }
+        if (g.audio.glass) g.audio.glass(Math.max(0.25, 1 - Math.hypot(cam.x - this.x, cam.z - this.z) / 70));
+      }
+    }
   }
 
   // v12: an AI two-wheeler shows its rider; a parked / stolen / wrecked one does not.

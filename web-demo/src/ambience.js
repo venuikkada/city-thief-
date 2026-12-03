@@ -214,6 +214,7 @@ export class Ambience {
     // moment - fast down, slowly back up.
     const talk = g.voice && g.voice.enabled !== false && g.voice.speaking ? 0.3 : 0;   // v10.4: his voice stays clear (v10.7: gentler, the game stays audible)
     if (g.music && g.music.voiceDuck) g.music.voiceDuck(talk > 0);
+    if (g.radio && g.radio.started) g.radio.voiceDuck(talk > 0);   // v13
     const duck = 1 - Math.max(talk, A.duckLevel ? A.duckLevel(now) : 0);
     if (Math.abs(duck - this.duckK) > 0.002) { this.duckG.gain.setTargetAtTime(duck, now, duck < this.duckK ? 0.03 : 0.6); this.duckK = duck; }
     const seaK = Math.max(0, Math.min(1, (-205 - pz) / 25));
