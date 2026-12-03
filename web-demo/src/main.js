@@ -30,6 +30,7 @@ import { Loot } from './loot.js';
 import { makeSky } from './sky.js';
 import { Atmosphere } from './atmosphere.js';
 import { EnvFx } from './envfx.js';
+import { PhotoMode } from './photo.js';
 import { WheelSystem, carLod, CAR_COLORS } from './vehicles.js';
 import { Interact } from './interact.js';
 import { Interiors } from './interiors.js';
@@ -65,6 +66,7 @@ import { dist, yawOf } from './util.js';
 
 // ---------- Settings + quality ----------
 const SETTINGS_KEY = 'cityThief.settings.v1';
+const TIPS_KEY = 'cityThief.tips.v1';   // v13: one-time tips already shown
 const isTouch = matchMedia('(pointer: coarse)').matches;
 // v13: the towns outside Navapur (for the footstep and echo place) - their streets plus a margin.
 const TOWN_BOX = Object.values(TOWNS).map((t) => [Math.min(...t.xs) - 30, Math.max(...t.xs) + 30, Math.min(...t.zs) - 30, Math.max(...t.zs) + 30]);
@@ -179,6 +181,8 @@ class Game {
     this.fx = new Effects(this.scene, quality);
     this.skids = new Skids(this);   // v13: tyre marks + tyre smoke
     this.envfx = new EnvFx(this);   // v13 (after the regions: it makes their trees sway)
+    this.photo = new PhotoMode(this);   // v13 photo mode
+    this.cine = false; this.tipT = 0;
     this.cars = []; this.policeCars = []; this.peds = []; this.officers = []; this.ambient = [];
     this.wheels = new WheelSystem(this);
     this.pickups = new Pickups(this);
@@ -945,6 +949,36 @@ class Game {
     if (settings.lang === undefined && !this.langAsked && !navigator.webdriver) { this.langAsked = true; setTimeout(openLangPicker, 350); }
   }
 
+  // v13 cinematic view: no HUD, film bars (buttons stay, faint). F2 or Pause > CINEMATIC VIEW.
+  setCine(on) {
+    this.cine = !!on;
+    document.body.classList.toggle('cine', this.cine);
+    if (!this.cine) this.hud.toast('HUD ON', 1.2);
+  }
+
+  // v13 one-time tips: each one shows once, ever (remembered on this device).
+  tipOnce(id, title, text) {
+    if (!this.tipsSeen) { try { this.tipsSeen = new Set(JSON.parse(localStorage.getItem(TIPS_KEY) || '[]')); } catch (e) { this.tipsSeen = new Set(); } }
+    if (this.tipsSeen.has(id)) return false;
+    this.tipsSeen.add(id);
+    try { localStorage.setItem(TIPS_KEY, JSON.stringify([...this.tipsSeen])); } catch (e) { /* fine */ }
+    this.hud.showTip(title, text);
+    return true;
+  }
+  checkTips() {
+    if (this.mode !== 'play' || this.cine || this.hud.tipT > 0 || this.intro || (navigator.webdriver && !/tips/.test(location.search))) return;
+    const P = this.player, t = this.controls.isTouch, K = (d) => keyName(this.controls.keyFor(d));
+    if (P.dead) return;
+    if (P.inCar) this.tipOnce('car', '🚗 DRIVING', t ? 'Hold DRIFT while you turn to slide the car - drifts earn cash. The camera button changes the view.'
+      : `${K('w')} / ${K('s')} gas and brake, ${K('a')} / ${K('d')} steer, ${K(' ')} handbrake to drift - drifts earn cash. ${K('v')} changes the camera.`);
+    else if (this.dispatch.stars > 0) this.tipOnce('wanted', '🚨 WANTED', 'The police are after you. Get out of their sight and hide - they give up when they cannot find you.');
+    else if (P.health < 40) this.tipOnce('health', '❤ LOW HEALTH', 'Get away from the fight - health comes back by itself when nobody hits you for a few seconds.');
+    else if (P.weapon && P.weapon !== 'fists') this.tipOnce('gun', '🔫 GUNS', t ? 'Tap AIM, then FIRE. Aim help can be turned on or off in Settings.'
+      : `Right mouse to aim, left mouse to fire, ${K('r')} to reload, ${K('q')} to switch guns.`);
+    else if (!this.mission && this.time > 60) this.tipOnce('photo', '📷 PHOTO MODE', (t ? 'Pause > PHOTO MODE' : `Press ${K('k')} (or Pause > PHOTO MODE)`) + ' to stop the world, pick a filter and share a picture on WhatsApp. ' + (t ? 'Pause > CINEMATIC VIEW hides the HUD.' : `${K('f2')} hides the HUD for a film look.`));
+    else if (this.atmo && this.atmo.cur.rain > 0.5) this.tipOnce('rain', '🌧 RAIN', 'Wet roads are slippery - brake earlier in cars and bikes.');
+  }
+
   pause() {
     if (this.mode !== 'play') return;
     this.mode = 'paused';
@@ -954,6 +988,7 @@ class Game {
     document.getElementById('btn-pause-explore').classList.toggle('hidden', !this.mission);   // v10.3
     document.getElementById('btn-pause-cops').classList.toggle('hidden', !!this.mission);
     document.getElementById('time-row').classList.toggle('hidden', !!this.mission);
+    document.getElementById('btn-pause-cine').textContent = this.cine ? '🎬 SHOW HUD' : '🎬 CINEMATIC VIEW';   // v13
     for (const x of document.querySelectorAll('[data-time]')) x.classList.toggle('on', x.dataset.time === (settings.time || 'live'));
     // What you are doing right now (shown beside the pause buttons).
     document.getElementById('pause-mtitle').textContent = document.getElementById('mission-title').textContent;
@@ -1206,6 +1241,7 @@ class Game {
       return;
     }
     if (this.mode === 'side') { if (this.side) this.side.overlayUpdate(raw); else this.mode = 'play'; this.render(); return; }   // v12: phone / shop / mela game
+    if (this.mode === 'photo') { this.photo.update(); this.render(); return; }   // v13: the world stands still for the photo
     if (this.mode === 'paused' || this.mode === 'map' || this.mode === 'layout') { this.render(); return; }
 
     this.time += dt;
@@ -1266,7 +1302,9 @@ class Game {
     if (!this.rhythm) this.interact.update(dt, input); else this.interact.bar.classList.add('hidden');
     this.folk.update(dt);
     this.voice.update(dt);
-    if (input.photoPressed) this.photoPressed = true;
+    if (input.photoPressed) { if (this.mission || this.photoMode || !this.photo.open()) this.photoPressed = true; }   // v13: K in free roam = photo mode
+    this.tipT -= raw;
+    if (this.tipT <= 0) { this.tipT = 0.5; try { this.checkTips(); } catch (e) { /* never break the game */ } }
     if (input.colorPressed) this.throwColor();
     // Mission-only buttons (only touch the page when something changed).
     const extra = `${this.holi && this.colorBombs > 0 ? this.colorBombs : 0}|${this.rhythm ? 1 : 0}`;
@@ -1385,9 +1423,27 @@ applyLanguage(); refreshLangUI();
 
 // The opening shows "BUILT BY VENU BRUSHWOOD" for at least 2.5 seconds, even when loading is fast.
 const openedAt = performance.now();
+// v13: short tips while the game loads (a new one every few seconds).
+const LOAD_TIPS = [
+  'Drifts earn cash - hold the handbrake (DRIFT) while you turn.',
+  'Health comes back by itself when nobody hits you for a few seconds.',
+  'Lost? Open the big map and tap anywhere to set a route.',
+  'Pause > PHOTO MODE: stop the world, add a filter and share the picture.',
+  'Pause > CINEMATIC VIEW hides the HUD - great for videos.',
+  'The police lose you when you get out of their sight and hide.',
+  'Your game saves by itself after every mission.',
+  'Left-handed? Settings > left-handed mode swaps the controls.',
+  'Every few game days there is a festival - Holi colours or Diwali fireworks.',
+  'A gamepad works on PC - just plug it in. Keys can be changed in Settings.',
+  'Rain makes the roads slippery - brake early.',
+];
+let loadTipI = Math.floor(Math.random() * LOAD_TIPS.length);
+const showLoadTip = () => { const e = $('load-tip'); if (e) e.textContent = '💡 ' + LOAD_TIPS[loadTipI++ % LOAD_TIPS.length]; };
+showLoadTip();
+const loadTipTimer = setInterval(showLoadTip, 3500);
 game.load((p) => { $('load-bar').style.width = Math.round(p * 100) + '%'; })
   .then(() => new Promise((ok) => setTimeout(ok, Math.max(0, 2500 - (performance.now() - openedAt)))))
-  .then(() => { $('loading').classList.add('hidden'); game.goMenu(); })
+  .then(() => { clearInterval(loadTipTimer); $('loading').classList.add('hidden'); game.goMenu(); })
   .catch((e) => { console.error(e); $('load-text').textContent = 'Could not load the game. Please check your internet and refresh.'; });
 
 function renderMissionList() {
@@ -1554,8 +1610,8 @@ for (const id of ['set-look', 'set-aim', 'set-btn', 'set-invert', 'set-sound', '
 const KEY_ACTIONS = [['Move forward / gas', 'w'], ['Move back / brake', 's'], ['Move left', 'a'], ['Move right', 'd'], ['Sprint / nitro', 'shift'],
   ['Jump / handbrake', ' '], ['Climb', 'l'], ['Crouch', 'c'], ['Reload', 'r'], ['Switch gun', 'q'], ['Get in / out', 'e'], ['Pick up', 'g'],
   ['Fight / takedown', 't'], ['Aim (toggle)', 'z'], ['Put gun away', 'x'], ['Horn / hire', 'h'], ['Car camera', 'v'], ['Radio station', '.'],
-  ['Map', 'm'], ['Phone', 'tab'], ['Photo', 'k'], ['Talk', 'y'], ['Rob', 'u'], ['Buy', 'i'], ['Push', 'o'], ['Dance', 'b'], ['Throw bomb', 'n'],
-  ['Mission steps', 'j'], ['Call the police', 'p']];
+  ['Map', 'm'], ['Phone', 'tab'], ['Photo (free roam: photo mode)', 'k'], ['Talk', 'y'], ['Rob', 'u'], ['Buy', 'i'], ['Push', 'o'], ['Dance', 'b'], ['Throw bomb', 'n'],
+  ['Mission steps', 'j'], ['Call the police', 'p'], ['Cinematic view (hide HUD)', 'f2']];
 const keyName = (k) => (k === ' ' ? 'SPACE' : k === null ? '-' : k.length === 1 ? k.toUpperCase() : k.replace('arrow', '').toUpperCase());
 function drawKeys() {
   const box = $('keys-list');
@@ -1626,6 +1682,7 @@ $('btn-pause').addEventListener('pointerdown', (e) => { e.stopPropagation(); gam
 document.addEventListener('keydown', (e) => {
   if (game.choiceHook && (e.key === '1' || e.key === '2' || e.key === '3')) game.choiceHook(e.key === '1' ? 'a' : e.key === '2' ? 'b' : 'c');
   if (e.key === 'Escape' && game.mode === 'play' && !document.pointerLockElement) game.pause();
+  if (game.mode === 'play' && !game.controls.binding && game.controls.mapKey(e.key) === 'f2') { e.preventDefault(); game.setCine(!game.cine); }   // v13
   if (game.mode === 'map' && (e.key === 'Escape' || e.key.toLowerCase() === 'm')) game.closeMap();
   if (game.mode === 'side' && e.key === 'Escape' && game.side) game.side.closeOverlay();
 });
@@ -1633,6 +1690,9 @@ $('btn-resume').addEventListener('click', () => { game.showScreen(null); game.mo
 $('btn-restart').addEventListener('click', () => { if (game.mission) game.startMission(game.mission.def.id); });
 $('btn-pause-settings').addEventListener('click', () => openSettings('pause'));
 // Free roam: start a police chase from the pause menu (the HUD only shows walking / driving buttons).
+$('btn-pause-photo').addEventListener('click', () => { game.photo.open(); });   // v13
+$('btn-pause-cine').addEventListener('click', () => { $('btn-resume').click(); game.setCine(!game.cine); });
+$('btn-cine').addEventListener('click', () => game.setCine(false));
 $('btn-pause-cops').addEventListener('click', () => { $('btn-resume').click(); if (!game.mission) game.dispatch.setStars(Math.max(1, game.dispatch.stars), undefined, undefined, true); });
 for (const b of document.querySelectorAll('[data-time]')) {
   b.addEventListener('click', () => {

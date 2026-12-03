@@ -26,6 +26,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- v13 photo mode: share a photo with WhatsApp etc. (read-only, only the photo just taken) -->
+        <provider
+            android:name=".PhotoProvider"
+            android:authorities="com.venubrushwood.citythief.photos"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
     <!-- Android 11+: lets the app find the phone's text-to-speech engine (the voices). -->
     <queries>

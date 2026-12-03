@@ -269,7 +269,7 @@ export class Player {
     }
     this.health -= amount;
     this.lastHurt = this.game.time;
-    this.game.hud.hurt(fromX, fromZ);
+    this.game.hud.hurt(fromX, fromZ, amount);
     this.game.audio.hurt();
     if (amount > 1) this.game.vibrate(amount > 20 ? 70 : 28, amount > 20 ? 0.8 : 0.35);   // v13: a buzz when hit
     if (!this.inCar && this.rig.hit) this.rig.hit(fromX, fromZ, amount);   // v13: flinch

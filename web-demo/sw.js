@@ -1,4 +1,4 @@
-// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version fbf6be2e23.
+// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version 75ca698b38.
 // v13: each file has a hash of its contents - an update downloads only the files that changed.
 const CACHE = 'citythief-files';
 const FILES = {
@@ -110,8 +110,8 @@ const FILES = {
   "./assets/sfx/whiz.mp3": "6933113504",
   "./assets/sky/sky_256.hdr": "afacf90268",
   "./assets/tex/waternormals.jpg": "5002479bc9",
-  "./css/game.css": "a6427be33e",
-  "./index.html": "538a16105c",
+  "./css/game.css": "4c453091ab",
+  "./index.html": "8e6b5df97b",
   "./js/vendor/THREE-LICENSE.txt": "ab826c12f6",
   "./js/vendor/addons/libs/meshopt_decoder.module.js": "56d88825d1",
   "./js/vendor/addons/loaders/GLTFLoader.js": "be14318c78",
@@ -149,7 +149,7 @@ const FILES = {
   "./src/freeworld.js": "b605144598",
   "./src/geo.js": "8f17290100",
   "./src/hard11.js": "62dc84457e",
-  "./src/hud.js": "39ecf2a805",
+  "./src/hud.js": "ca50ca0d12",
   "./src/i18n.js": "d1654dff48",
   "./src/interact.js": "fd0f30f25d",
   "./src/interiors.js": "e97f3c43b1",
@@ -158,7 +158,7 @@ const FILES = {
   "./src/landmarks.js": "2333de6f52",
   "./src/layout.js": "b7e2ee976f",
   "./src/loot.js": "ced5d86117",
-  "./src/main.js": "e82f36e992",
+  "./src/main.js": "fbfa65e178",
   "./src/mcars.js": "f7cf6261d1",
   "./src/mela.js": "600c2fc23d",
   "./src/mesh.js": "18b4f7c5a8",
@@ -168,9 +168,10 @@ const FILES = {
   "./src/music.js": "6f944f1a17",
   "./src/nav.js": "873dc24ba1",
   "./src/phone.js": "2864da8d04",
+  "./src/photo.js": "b39e25f0ab",
   "./src/places.js": "ff985b1699",
   "./src/platforms.js": "39d3e53cea",
-  "./src/player.js": "8f86df0bd0",
+  "./src/player.js": "d96adbd128",
   "./src/police.js": "07beb63622",
   "./src/props11.js": "457a9c8517",
   "./src/races.js": "e3930b3475",

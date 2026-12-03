@@ -56,7 +56,10 @@ export class Hud {
       popups: $('popups'), drift: $('drift-hud'), progress: $('progress'), progLabel: $('progress-label'), progFill: $('progress-fill'),
       boss: $('bossbar'), bossName: $('boss-name'), bossFill: $('boss-fill'), race: $('race-hud'), raceBig: $('race-pos'), raceSub: $('race-sub'),
       count: $('countdown'), card: $('mission-card'), rank: $('rankup'), armor: $('armor-fill'), takedown: $('btn-takedown'),
+      dmgDir: $('dmg-dir'), tip: $('tip-card'), tipTitle: $('tip-title'), tipText: $('tip-text'),
     };
+    this.dmgArrows = []; this.tipT = 0;
+    if (this.el.tip) $('tip-ok').addEventListener('click', () => { this.tipT = 0; this.el.tip.classList.add('hidden'); });
     if (!/fps/.test(location.search)) this.el.fps.style.display = 'none';   // add ?fps to the address to see it
     this.bigT = 0; this.frames = 0; this.fpsT = 0; this.flashT = 0; this.flash = false; this.toastT = 0;
     this.ppm = 0.8;
@@ -316,7 +319,26 @@ export class Hud {
   }
   clearSubs() { this.subQueue = []; this.subT = 0; this.el.subtitle.classList.add('hidden'); }
 
-  hurt() { this.hurtT = 0.35; this.el.hurt.classList.remove('hidden'); }
+  // Hit: red screen edges (stronger for a big hit) and, v13, an arrow on the screen edge pointing at who hit him.
+  hurt(fromX, fromZ, amount = 10) {
+    this.hurtT = 0.35 + Math.min(0.3, amount / 60);
+    const e = this.el.hurt;
+    e.style.opacity = Math.min(1, 0.45 + amount / 35).toFixed(2);
+    e.classList.remove('hidden');
+    const P = this.game.player;
+    if (!this.el.dmgDir || !Number.isFinite(fromX) || !Number.isFinite(fromZ) || Math.hypot(fromX - P.x, fromZ - P.z) < 0.8) return;   // a fall or a blast at his feet: no arrow
+    let a = this.dmgArrows.find((r) => r.t > 0 && Math.hypot(r.x - fromX, r.z - fromZ) < 3);
+    if (!a) a = this.dmgArrows.find((r) => r.t <= 0);
+    if (!a && this.dmgArrows.length < 4) { const el = document.createElement('div'); el.className = 'dmg-arrow'; this.el.dmgDir.append(el); a = { el, t: 0 }; this.dmgArrows.push(a); }
+    if (!a) a = this.dmgArrows.reduce((p, q) => (p.t < q.t ? p : q));
+    a.x = fromX; a.z = fromZ; a.t = 1.6; a.k = Math.min(1, 0.55 + amount / 30);
+  }
+  // A one-time tip card (main.js tipOnce decides when).
+  showTip(title, text) {
+    if (!this.el.tip) return;
+    this.el.tipTitle.textContent = title; this.el.tipText.textContent = text;
+    this.el.tip.classList.remove('hidden'); this.tipT = 9;
+  }
   // White X = hit, yellow = headshot, red = kill.
   hitMarker(kill, head) {
     const e = this.el.hit;
@@ -572,6 +594,19 @@ export class Hud {
       if (this.subT <= 0) { if (this.game.voice && this.game.voice.cur && this.game.voice.cur.prio === 3 && this.game.voice.speaking) this.subT = 0.05; else this.nextSub(); }
     }
     if (this.hurtT > 0) { this.hurtT -= dt; if (this.hurtT <= 0) E.hurt.classList.add('hidden'); }
+    if (this.tipT > 0) { this.tipT -= dt; if (this.tipT <= 0) E.tip.classList.add('hidden'); }
+    if (this.dmgArrows.length) {   // the arrows turn with the camera, so they keep pointing at the shooter
+      const m = this.game.camera.matrixWorld.elements, P = this.game.player;
+      let fx = -m[8], fz = -m[10]; const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+      const rx = m[0], rz = m[2];
+      for (const r of this.dmgArrows) {
+        if (r.t <= 0) { if (r.on) { r.on = false; r.el.style.opacity = '0'; } continue; }
+        r.t -= dt; r.on = true;
+        const dx = r.x - P.x, dz = r.z - P.z;
+        r.el.style.transform = `rotate(${Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz).toFixed(3)}rad)`;
+        r.el.style.opacity = (Math.min(1, r.t / 0.5) * r.k).toFixed(2);
+      }
+    }
     if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) E.hit.classList.add('hidden'); }
 
     this.flashT -= dt;

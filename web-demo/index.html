@@ -24,6 +24,25 @@
   <div id="stick-base" class="hidden"><div id="stick-knob"></div><div id="stick-sprint">SPRINT</div><div id="stick-lock">&#128274;</div></div>
   <div id="sprint-lock">SPRINT LOCKED &middot; touch the left side to stop</div>
   <div id="hurt" class="hidden"></div>
+  <div id="dmg-dir"></div>
+  <div id="tip-card" class="hidden"><b id="tip-title">TIP</b><span id="tip-text"></span><button id="tip-ok" class="mini-btn" type="button">GOT IT</button></div>
+  <button id="btn-cine" type="button" aria-label="Show the HUD again">&#127916; SHOW HUD</button>
+  <!-- v13 photo mode: the world stops, the camera flies free, filters, save / share -->
+  <div id="photo-ui" class="hidden">
+    <div id="photo-pad"></div>
+    <div class="photo-top"><b>&#128247; PHOTO MODE</b><span>Drag to turn &middot; pinch or scroll to zoom</span></div>
+    <div class="photo-bar">
+      <button id="photo-exit" class="mini-btn" type="button">&#10005; EXIT</button>
+      <button id="photo-filter" class="mini-btn" type="button">FILTER: NORMAL</button>
+      <button id="photo-shot" type="button" aria-label="Take the photo"></button>
+    </div>
+    <div id="photo-preview" class="hidden">
+      <img id="photo-img" alt="Your photo">
+      <div class="photo-acts"><button id="photo-share" class="big-btn" type="button">SHARE</button><button id="photo-save" class="big-btn alt" type="button">SAVE</button><button id="photo-back" class="big-btn alt" type="button">BACK</button></div>
+      <div id="photo-note"></div>
+    </div>
+    <div id="photo-flash"></div>
+  </div>
 
   <!-- ===================== HUD ===================== -->
   <div id="fps" class="hidden">-- FPS</div>
@@ -333,6 +352,7 @@
       </div>
       <div class="pause-right">
         <div class="pause-card"><small id="pause-mtitle">FREE ROAM</small><p id="pause-obj"></p></div>
+        <div class="pause-fun"><button class="mini-btn" id="btn-pause-photo" type="button">&#128247; PHOTO MODE</button><button class="mini-btn" id="btn-pause-cine" type="button">&#127916; CINEMATIC VIEW</button></div>
         <div id="time-row" class="time-row"><span>TIME OF DAY</span><div class="seg"><button data-time="live">LIVE</button><button data-time="day">DAY</button><button data-time="night">NIGHT</button><button data-time="storm">STORM</button></div></div>
         <button class="big-btn alt red" id="btn-pause-cops">CALL THE COPS</button>
       </div>
@@ -372,6 +392,7 @@
     <div class="built-by opening credit">Created by <b>Venu Brushwood</b></div>
     <div id="load-track"><div id="load-bar"></div></div>
     <div id="load-text">Loading Navapur...</div>
+    <div id="load-tip"></div>
   </div>
 
   <script type="module" src="src/main.js?v=12.0"></script>

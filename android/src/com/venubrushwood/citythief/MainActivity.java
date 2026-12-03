@@ -1,11 +1,15 @@
 package com.venubrushwood.citythief;
 
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
@@ -20,7 +24,10 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Set;
@@ -100,6 +107,7 @@ public class MainActivity extends Activity {
         });
         web.setWebChromeClient(new WebChromeClient());
         web.addJavascriptInterface(new TtsBridge(), "AndroidTTS");
+        web.addJavascriptInterface(new PhotoBridge(), "AndroidPhoto");   // v13 photo mode
 
         tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
             @Override
@@ -221,6 +229,54 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable() {
             @Override public void run() { web.evaluateJavascript("window.__ttsDone && window.__ttsDone(" + n + "); window.__wakeAudio && window.__wakeAudio();", null); }
         });
+    }
+
+    /** v13 photo mode: window.AndroidPhoto.share(base64Jpeg, text) opens the share sheet (WhatsApp, Instagram...);
+     *  save(base64Jpeg) puts the photo in the gallery (Pictures/CityThief, Android 10+; false = not possible). */
+    public class PhotoBridge {
+        @JavascriptInterface
+        public void share(String b64, final String text) {
+            try {
+                byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                File dir = new File(getCacheDir(), "photos");
+                dir.mkdirs();
+                File[] old = dir.listFiles();
+                if (old != null) for (File o : old) o.delete();
+                String name = "CityThief_" + System.currentTimeMillis() + ".jpg";
+                FileOutputStream os = new FileOutputStream(new File(dir, name));
+                os.write(data); os.close();
+                final Uri uri = Uri.parse("content://" + getPackageName() + ".photos/" + name);
+                runOnUiThread(new Runnable() { @Override public void run() {
+                    try {
+                        Intent s = new Intent(Intent.ACTION_SEND);
+                        s.setType("image/jpeg");
+                        s.putExtra(Intent.EXTRA_STREAM, uri);
+                        if (text != null && text.length() > 0) s.putExtra(Intent.EXTRA_TEXT, text);
+                        s.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        Intent c = Intent.createChooser(s, "Share photo");
+                        c.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(c);
+                    } catch (Exception e) { /* no app can share */ }
+                } });
+            } catch (Exception e) { /* out of space */ }
+        }
+        @JavascriptInterface
+        public boolean save(String b64) {
+            if (Build.VERSION.SDK_INT < 29) return false;
+            try {
+                byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Images.Media.DISPLAY_NAME, "CityThief_" + System.currentTimeMillis() + ".jpg");
+                v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                v.put("relative_path", "Pictures/CityThief");   // MediaStore.Images.Media.RELATIVE_PATH (Android 10+)
+                Uri u = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                if (u == null) return false;
+                OutputStream os = getContentResolver().openOutputStream(u);
+                if (os == null) return false;
+                os.write(data); os.close();
+                return true;
+            } catch (Exception e) { return false; }
+        }
     }
 
     /** The game calls this to speak: window.AndroidTTS.speak(text, pitch, rate, id, female) in Indian English,
