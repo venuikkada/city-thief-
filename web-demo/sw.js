@@ -1,4 +1,4 @@
-// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version 75ca698b38.
+// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version 6331de6fa0.
 // v13: each file has a hash of its contents - an update downloads only the files that changed.
 const CACHE = 'citythief-files';
 const FILES = {
@@ -111,7 +111,7 @@ const FILES = {
   "./assets/sky/sky_256.hdr": "afacf90268",
   "./assets/tex/waternormals.jpg": "5002479bc9",
   "./css/game.css": "4c453091ab",
-  "./index.html": "8e6b5df97b",
+  "./index.html": "e35e28d8e4",
   "./js/vendor/THREE-LICENSE.txt": "ab826c12f6",
   "./js/vendor/addons/libs/meshopt_decoder.module.js": "56d88825d1",
   "./js/vendor/addons/loaders/GLTFLoader.js": "be14318c78",
@@ -158,7 +158,7 @@ const FILES = {
   "./src/landmarks.js": "2333de6f52",
   "./src/layout.js": "b7e2ee976f",
   "./src/loot.js": "ced5d86117",
-  "./src/main.js": "fbfa65e178",
+  "./src/main.js": "d90ca9f574",
   "./src/mcars.js": "f7cf6261d1",
   "./src/mela.js": "600c2fc23d",
   "./src/mesh.js": "18b4f7c5a8",

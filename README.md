@@ -184,6 +184,25 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   controls and money carry over. Fix: the walking grid (police paths on foot, where mission people and hiding
   spots appear) was almost fully blocked by the new far map edges - now it is right again, and the new carts,
   stalls, mela and safehouses are part of it (a "fake loot" hiding spot can no longer land inside a cart).
+- **v13.0: premium feel at half the size (built by Venu Brushwood):**
+  Size: the whole game went from 13.4 MB (210 files) to 7.3 MB (115 files); a first visit downloads
+  4.9 MB instead of 9.7 MB. All game code is one minified file, the sky is a 130 KB picture instead of 1.4 MB,
+  the two animation files went from 2 MB to 0.3 MB, the sea and city sounds are made in code, and the offline
+  cache only downloads the files that changed in an update.
+  Missions: no time limits any more; in a mission the police come 2-3 minutes after the crime.
+  People: 30+ looks, they turn their heads to look at Vikram, idle moves, flinch when hit, street animals.
+  Vehicles: tyre smoke and skid marks, dents and broken glass, engine and horn sounds made in code, a car
+  radio, helicopter wind on the ground, more car cameras.
+  Controls: gamepad on PC, change any PC key (Settings > PC KEYS), left-handed mode, vibration, bigger touch areas.
+  Sound: 4 volume sliders (all, effects, music, voices), gunshots and blasts come from the left/right and sound
+  muffled behind you, echo inside buildings, footsteps change on grass, dirt, metal, sand and water, people on
+  the street speak Hindi or Telugu when you pick those languages.
+  World: trees sway in the wind, rain drops on the screen, morning sea mist, afternoon haze, falling leaves,
+  fireflies at night, waterfall spray, Holi colours and Diwali fireworks on festival days.
+  Feel: PHOTO MODE (K or Pause: the world stops, 6 filters, save or share to WhatsApp - the Android app has its
+  own share sheet and saves to Pictures/CityThief), CINEMATIC VIEW (F2 or Pause: no HUD, film bars), red arrows
+  that point at whoever shoots you, stronger red edges for big hits, one-time tips (driving, police, low health,
+  guns, photo mode, rain) and tips on the loading screen.
 - **v11.5: HARD missions (5-12 minutes each, tense but fair):** every story mission is now a job in 3 acts,
   and each act can really be failed. ACT 1 THE PLAN: sneak in and take out the lookouts quietly (chapter 5+:
   CCTV cameras too); spotted = ALARM (more guards at the job, the police come sooner; chapter 5+: at once); the
