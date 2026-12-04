@@ -853,7 +853,7 @@ body.editing #btn-sight { display: flex !important; }
 /* Indian scripts: letter spacing breaks the joined letters, and italics look wrong. */
 body.lang-in, body.lang-in * { letter-spacing: 0 !important; }
 body.lang-in .mode b, body.lang-in .big-btn, body.lang-in .play-btn b, body.lang-in h2, body.lang-in #big-msg { font-style: normal; }
-body.lang-in .hud-btn span { font-size: 8px; line-height: 1.05; }
+/* v13.1: the action buttons keep their short English words (no tiny translated labels) */
 .lang-chip { display: flex; align-items: center; gap: 6px; padding: 8px 12px; cursor: pointer; font: inherit; font-size: 14px; font-weight: 800; }
 .lang-chip .globe { font-size: 16px; }
 .lang-chip b { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1207,3 +1207,14 @@ body.photo #lowhp { display: none !important; }
 #btn-gunner { right: max(214px, calc(env(safe-area-inset-right) + 214px)); bottom: 206px; background: rgba(40, 120, 220, 0.42); border-color: #8cc4ff; font-size: 11px; font-weight: 900; letter-spacing: 0.04em; }
 #btn-gunner.hidden, body:not(.flying) #btn-gunner { display: none !important; }
 body.flying #hud.car #btn-bomb:not(.hidden) { display: flex !important; right: max(296px, calc(env(safe-area-inset-right) + 296px)); bottom: 206px; }
+/* v13.1: subtitles - a small see-through strip at the bottom, at most 2 lines, the name in the speaker's colour.
+   hud.js places it where it covers no button, the mini-map or the crosshair. Tap it to skip. Size S / M / L. */
+#hud #subtitle, #subtitle { background: rgba(0, 0, 0, 0.55); border: 0; border-radius: 8px; padding: 4px 10px; font-size: var(--sub-fs, 14px);
+  line-height: 1.35; font-weight: 600; text-shadow: 0 1px 2px #000; color: #fff; pointer-events: auto; cursor: pointer; z-index: 5;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+#subtitle.hidden { display: none; }
+#subtitle b { font-weight: 800; margin-right: 0; }
+body.subs-s { --sub-fs: 12px; } body.subs-l { --sub-fs: 17px; }
+body.subs-off #subtitle { display: none !important; }
+@media (max-height: 430px) { #hud #subtitle, #hud.car #subtitle, #subtitle { font-size: calc(var(--sub-fs, 14px) - 1px); } }
+body.cutscene #bubbles, body.cine #bubbles { visibility: hidden; }   /* v13.1: no talk bubbles over the film bars */

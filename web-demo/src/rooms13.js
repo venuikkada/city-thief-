@@ -12,6 +12,7 @@
 //  - people inside react: shopkeepers greet him, guards and smugglers shoot, police arrest a wanted man
 //  - the camera comes closer in small rooms; the big map shows every door
 import * as THREE from 'three';
+import { fmt } from './i18n.js';
 import { BOX, part, mergeParts, vertexColorMaterial, vertexColorGlow } from './mesh.js';
 import { AmbientPerson } from './ambient.js';
 import { NAVAPUR, TOWNS, PLACES } from './geo.js';
@@ -427,7 +428,7 @@ export class Rooms {
     }
     if (best) {
       this.near = { kind: 'door', E: best };
-      if (this.told !== best) { this.told = best; g.hud.toast(`${best.name}${best.lock && !this.isOpen(best) ? '  (LOCKED)' : ''} - tap ENTER`, 2.2); }
+      if (this.told !== best) { this.told = best; g.hud.toast(fmt(best.lock && !this.isOpen(best) ? '{name} (LOCKED) - tap ENTER' : '{name} - tap ENTER', { name: best.name }), 2.2); }
     } else this.told = null;
   }
 
@@ -439,7 +440,7 @@ export class Rooms {
     }
     if (this.near && this.told !== this.near.M) {
       this.told = this.near.M;
-      g.hud.toast(this.near.kind === 'exit' ? 'ENTER - go out' : this.near.kind === 'roof' ? 'ENTER - out onto the roof' : `${KEYS[I.K.inner.kind]} needed (or a crowbar) - ENTER`, 1.8);
+      g.hud.toast(this.near.kind === 'exit' ? 'ENTER - go out' : this.near.kind === 'roof' ? 'ENTER - out onto the roof' : fmt('{key} needed (or a crowbar) - ENTER', { key: KEYS[I.K.inner.kind] }), 1.8);
     } else if (!this.near) this.told = null;
     // Police: a wanted man in the police station is arrested; others follow him inside after a while.
     if (D.stars > 0) {
@@ -470,7 +471,7 @@ export class Rooms {
     if (!this.isOpen(E)) {
       if (this.hasKey(E.lock)) { this.unlocked.add(E.id); g.hud.popup(`${KEYS[E.lock]} - UNLOCKED`, 'bonus'); g.audio.click(); }
       else if (g.save.crowbar) { this.unlocked.add(E.id); g.hud.popup('CROWBAR - DOOR FORCED OPEN', 'bonus'); g.audio.thump(0.5, 90, 0.2); g.noise(P.x, P.z, 30); }
-      else { g.hud.toast(`LOCKED. You need the ${KEYS[E.lock]} (pickpocket people) or a CROWBAR (garages sell them).`, 3.2); return true; }
+      else { g.hud.toast(fmt('LOCKED. You need the {key} (pickpocket people) or a CROWBAR (garages sell them).', { key: KEYS[E.lock] }), 3.2); return true; }
     }
     this.enter(E);
     return true;
@@ -501,7 +502,7 @@ export class Rooms {
     this.people(I);
     this.loot(I);
     g.indoors = true; this.enterT = g.time; this.copsT = 0; this.told = I.K.marks[0];
-    g.hud.toast(`${E.name}${T.buy ? ` - ${T.buy.label} at the counter` : ''}`, 2.6);
+    g.hud.toast(T.buy ? fmt('{name} - {item} at the counter', { name: E.name, item: T.buy.label }) : E.name, 2.6);
     if (T.hi && !g.dispatch.stars) {
       const o = I.npcs.find((q) => q.vendor) || I.npcs.find((q) => !q.dead && q.rig && !q.gang);
       if (o && g.interact) g.interiors.later(0.6, () => { if (this.inside === I && !o.dead && !o.removed) g.interact.speak(o, T.hi, 'happy'); });
@@ -599,7 +600,7 @@ export class Rooms {
   // The bank vault / the armoury: a key or the crowbar.
   openInner() {
     const g = this.game, I = this.inside, K = I.K, kind = K.inner.kind;
-    if (!this.hasKey(kind) && !g.save.crowbar) { g.hud.toast(`LOCKED. The ${KEYS[kind]} (pickpocket people) or a CROWBAR (garages sell them).`, 3); return; }
+    if (!this.hasKey(kind) && !g.save.crowbar) { g.hud.toast(fmt('LOCKED. You need the {key} (pickpocket people) or a CROWBAR (garages sell them).', { key: KEYS[kind] }), 3); return; }
     const M = K.marks.find((m) => m.kind === 'inner'); M.done = true;
     if (I.innerMesh) I.innerMesh.visible = false;
     if (I.innerSolid) I.innerSolid.off = true;
@@ -626,7 +627,7 @@ export class Rooms {
     const k = left[Math.floor(Math.random() * left.length)];
     have.push(k);
     g.hud.popup(`+ ${KEYS[k]}`, 'combo');
-    g.hud.toast(`A key in the wallet: the ${KEYS[k]}!`, 2.4);
+    g.hud.toast(fmt('A key in the wallet: the {key}!', { key: KEYS[k] }), 2.4);
   }
 
   // The big map: every door (big public buildings always, the rest when zoomed in).

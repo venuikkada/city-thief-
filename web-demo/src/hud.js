@@ -3,7 +3,7 @@
 // car speed + nitro, context buttons (ENTER / PICK UP), subtitles, messages, hit effects.
 import * as THREE from 'three';
 import { WEAPONS, GUN_ICONS, SIGHTS } from './weapons.js';
-import { t as tr, localTask, localNext, localLast, localAct, getLang } from './i18n.js';
+import { t as tr, localTask, localNext, localLast, localAct, getLang, trLine, trName } from './i18n.js';
 import { BOUNDS, LABELS as WLABELS, PLACES, NAVAPUR } from './geo.js';
 import { groundColor } from './terrain.js';
 const $ = (id) => document.getElementById(id);
@@ -33,6 +33,16 @@ const LABELS = [
   ['BAZAAR', 37.5, 112.5], ['PARK', -112.5, 37.5], ['GARDENS', 187.5, 37.5], ['TOWERS', 112.5, 112.5], ['NORTH PARK', -37.5, 187.5],
   ['WAREHOUSE', -37.5, 37.5], ['OLD TOWN', -150, 150], ['OLD TOWN', 150, 187.5],
 ];
+
+// v13.1: each speaker's name has its own colour in the subtitles (Vikram yellow, Ravi blue, police red ...).
+const SUB_COL = { VIKRAM: '#ffd23a', RAVI: '#5ab8ff', RANA: '#ff6b5e', 'POLICE RADIO': '#ff6b5e', POLICE: '#ff6b5e', 'THE COMMISSIONER': '#ff6b5e', SUNNY: '#c9a0ff', KAALI: '#ff8a3d' };
+const SUB_PAL = ['#7dff8a', '#ff8ad8', '#ffa64d', '#8af0ff', '#c9a0ff', '#ff9d9d', '#b8ff5a', '#ffe08a'];
+function subColor(who) {
+  const k = String(who || '').toUpperCase().replace(/\s*\(.*\)$/, '');
+  if (SUB_COL[k]) return SUB_COL[k];
+  let h = 0; for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
+  return SUB_PAL[h % SUB_PAL.length];
+}
 
 export class Hud {
   constructor(game) {
@@ -64,6 +74,7 @@ export class Hud {
     this.ppm = 0.8;
     this.cache = {};
     this.subQueue = []; this.subT = 0;
+    this.el.subtitle.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); this.skipSub(); });   // v13.1: tap = skip the line
     this.hurtT = 0; this.hitT = 0;
     this.el.lowhp = $('lowhp'); this.el.hpBar = $('health'); this.beatT = 0;   // v13.1
     this.route = null; this.routeT = 0; this.routeFor = null;
@@ -302,20 +313,90 @@ export class Hud {
   }
 
   // Subtitles: [[speaker, text], ...] shown one after another.
+  // v13.1: a small see-through strip at the bottom: at most 2 lines at a time (a long line comes in parts),
+  // the speaker's name in their own colour, in the player's language (Hindi / Telugu lines are spoken in that
+  // language too). It sits where it covers no button, the mini-map or the crosshair. Tap it to skip the line.
   say(lines) {
-    for (const l of lines) this.subQueue.push(l);
+    for (const l of lines) if (l && l[1]) this.subQueue.push({ who: l[0] || '', text: String(l[1]) });
     if (this.subT <= 0) this.nextSub();
   }
   nextSub() {
-    const l = this.subQueue.shift();
-    if (!l) { this.el.subtitle.classList.add('hidden'); this.subT = 0; return; }
-    const [who, text] = l;
-    this.el.subtitle.innerHTML = (who ? `<b>${who}:</b>` : '') + text;
-    this.el.subtitle.classList.remove('hidden');
-    this.subT = Math.max(2.6, text.length * 0.065);
-    // Spoken out loud in the character's voice (the line stays up until the voice finishes).
+    const el = this.el.subtitle;
+    let l = this.subQueue.shift();
+    if (!l) { el.classList.add('hidden'); this.subT = 0; return; }
+    if (!l.cont) {   // a new line: translate it, say it once, cut it into 2-line parts
+      const loc = trLine(l.text), V = this.game.voice;
+      const parts = this.subParts(trName(l.who), loc);
+      const spoken = !!(V && V.enabled && (loc !== l.text ? V.say(l.who, loc, { prio: 3, lang: getLang(), en: l.text }) : V.say(l.who, l.text, { prio: 3 })));
+      this.subQueue.unshift(...parts.slice(1).map((t, i, a) => ({ who: l.who, text: t, cont: true, last: i === a.length - 1, spoken })));
+      l = { who: l.who, text: parts[0], last: parts.length === 1, spoken };
+    }
+    const name = trName(l.who), b = document.createElement('b');
+    b.textContent = name ? name + ':' : ''; b.style.color = subColor(l.who);
+    el.replaceChildren(...(name ? [b] : []), document.createTextNode((name ? ' ' : '') + l.text));
+    el.classList.remove('hidden');
+    const n = l.text.length;
+    this.subT = l.spoken ? Math.max(1.3, n * (l.last ? 0.04 : 0.055)) : Math.max(2.2, n * 0.065);   // the last part waits for the voice (update)
+  }
+  // Cut a line into parts of at most 2 lines for the strip's width (measured with the strip's own font).
+  subParts(name, text) {
+    const w = this.placeSub() - 20;
+    const c = (this.subCtx ||= document.createElement('canvas').getContext('2d')), st = getComputedStyle(this.el.subtitle);
+    const font = `${st.fontSize} ${st.fontFamily}`;
+    c.font = `800 ${font}`; const nameW = name ? c.measureText(name + ': ').width : 0;
+    c.font = `600 ${font}`;
+    const words = text.split(/\s+/).filter(Boolean), parts = [];
+    let part = [], lines = 1, x = nameW;
+    for (const wd of words) {
+      const ww = c.measureText(wd + ' ').width;
+      if (x + ww > w && part.length) {
+        if (lines === 2) { parts.push(part.join(' ')); part = []; lines = 1; x = nameW; } else { lines = 2; x = 0; }
+      }
+      part.push(wd); x += ww;
+    }
+    if (part.length) parts.push(part.join(' '));
+    return parts.length ? parts : [text];
+  }
+  // Find the lowest free band at the bottom of the screen (no buttons, joystick, mini-map or crosshair) and put
+  // the strip there. Returns its width in pixels.
+  placeSub() {
+    const el = this.el.subtitle, s = el.style, W = innerWidth, H = innerHeight;
+    const reset = () => { s.left = s.width = s.bottom = s.transform = s.transformOrigin = s.maxWidth = ''; };
+    if (document.body.classList.contains('cutscene') || W < 50) { reset(); return Math.min(W * 0.8, 700); }
+    const lh = parseFloat(getComputedStyle(el).fontSize) * 1.35, h = lh * 2 + 10;
+    const rects = [];
+    for (const q of document.querySelectorAll('#hud .hud-btn, #btn-weapon, #map-wrap, #interact, #health, #armor, #speedo, #car-health, #stick-base, #heli-cross, #mission-panel, #choice, #mstart, #rhythm')) {
+      const r = q.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) continue;
+      const cs = getComputedStyle(q);
+      if (cs.visibility === 'hidden' || Number(cs.opacity) < 0.05) continue;
+      rects.push(r);
+    }
+    rects.push({ left: W / 2 - 46, right: W / 2 + 46, top: H / 2 - 46, bottom: H / 2 + 46 });   // the crosshair
+    const maxW = Math.min(640, W * 0.72), minW = Math.min(W * 0.4, 330), M = 8;
+    for (let b = 8; b < H - h - 50; b += 4) {
+      const top = H - b - h, bot = H - b;
+      const iv = rects.filter((r) => r.bottom > top - 3 && r.top < bot + 3).map((r) => [r.left - M, r.right + M]).sort((p, q) => p[0] - q[0]);
+      let x = 12, best = null;
+      const gap = (a, z) => { if (z - a < minW) return; const mid = Math.min(Math.max(W / 2, a + 1), z - 1), d = Math.abs(mid - W / 2); if (!best || d < best.d || (d === best.d && z - a > best.z - best.a)) best = { a, z, d }; };
+      for (const [a, z] of iv) { if (a > x) gap(x, a); x = Math.max(x, z); }
+      gap(x, W - 12);
+      if (best) {
+        const w = Math.min(maxW, best.z - best.a), x0 = Math.min(Math.max(W / 2 - w / 2, best.a), best.z - w);
+        const flip = document.body.classList.contains('lefty') && !document.body.classList.contains('editing');   // (the HUD is mirrored)
+        const cx = x0 + w / 2;   // centred on its band, as wide as the words (at most the band)
+        s.transform = s.transformOrigin = ''; s.width = 'max-content'; s.maxWidth = Math.round(w) + 'px';
+        s.left = Math.round(flip ? W - cx : cx) + 'px'; s.bottom = b + 'px';
+        return w;
+      }
+    }
+    reset(); return Math.min(W * 0.8, 700);
+  }
+  skipSub() {
     const V = this.game.voice;
-    if (V && V.enabled && V.say(who, text, { prio: 3 })) this.subT = Math.max(1.2, Math.min(this.subT, text.length * 0.045));
+    if (V && V.skip) V.skip();
+    while (this.subQueue[0] && this.subQueue[0].cont) this.subQueue.shift();
+    this.subT = 0; this.nextSub();
   }
   clearSubs() { this.subQueue = []; this.subT = 0; this.el.subtitle.classList.add('hidden'); }
 
@@ -336,7 +417,7 @@ export class Hud {
   // A one-time tip card (main.js tipOnce decides when).
   showTip(title, text) {
     if (!this.el.tip) return;
-    this.el.tipTitle.textContent = title; this.el.tipText.textContent = text;
+    this.el.tipTitle.textContent = trLine(title); this.el.tipText.textContent = trLine(text);
     this.el.tip.classList.remove('hidden'); this.tipT = 9;
   }
   // White X = hit, yellow = headshot, red = kill.
@@ -588,7 +669,7 @@ export class Hud {
     if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) E.toast.classList.add('hidden'); }
     if (this.subT > 0) {
       this.subT -= dt;
-      if (this.subT <= 0) { if (this.game.voice && this.game.voice.cur && this.game.voice.cur.prio === 3 && this.game.voice.speaking) this.subT = 0.05; else this.nextSub(); }
+      if (this.subT <= 0) { const V = this.game.voice, nx = this.subQueue[0]; if (!(nx && nx.cont) && V && V.cur && V.cur.prio === 3 && V.speaking) this.subT = 0.05; else this.nextSub(); }
     }
     if (this.hurtT > 0) { this.hurtT -= dt; if (this.hurtT <= 0) E.hurt.classList.add('hidden'); }
     if (this.tipT > 0) { this.tipT -= dt; if (this.tipT <= 0) E.tip.classList.add('hidden'); }

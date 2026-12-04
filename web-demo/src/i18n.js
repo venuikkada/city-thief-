@@ -1,6 +1,7 @@
 // Languages: English + 9 Indian languages (everyday, spoken style - not textbook words).
-// Menus, buttons, police / shop messages and Vikram's spoken reminders are translated.
-// Story dialogue stays in Hinglish. Voices: the phone's own voice for each language.
+// v13.1: in Hindi and Telugu EVERYTHING is in that language - story lines (subtitles + voices), people,
+// tips and menus (dlg131.js). The other 7 languages: Vikram's reminders, the task box and people's voices.
+import { DLG, MENU } from './dlg131.js';
 export const LANGS = [
   { id: 'en', en: 'English', name: 'English', tag: 'en-IN' }, { id: 'hi', en: 'Hindi', name: 'हिन्दी', tag: 'hi-IN' }, { id: 'te', en: 'Telugu', name: 'తెలుగు', tag: 'te-IN' },
   { id: 'ta', en: 'Tamil', name: 'தமிழ்', tag: 'ta-IN' }, { id: 'kn', en: 'Kannada', name: 'ಕನ್ನಡ', tag: 'kn-IN' }, { id: 'ml', en: 'Malayalam', name: 'മലയാളം', tag: 'ml-IN' },
@@ -13,23 +14,63 @@ export const getLang = () => lang;
 export const langTag = (id = lang) => (LANGS.find((l) => l.id === id) || LANGS[0]).tag;
 export const langName = (id = lang) => (LANGS.find((l) => l.id === id) || LANGS[0]).name;
 export function setLang(id) { lang = LANGS.some((l) => l.id === id) ? id : 'en'; }
+// v13.1: the first launch follows the phone: Telugu or Hindi phones start in that language, others in English.
+export function firstLang() {
+  const n = String((typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || 'en').slice(0, 2).toLowerCase();
+  return n === 'te' || n === 'hi' ? n : 'en';
+}
+// v13.1: whole story lines, tips and menu words in Hindi / Telugu (DLG / MENU: English -> [Hindi, Telugu]).
+const DI = { hi: 0, te: 1 };
+export const storySpoken = () => lang === 'en' || lang in DI;   // story lines are spoken in this language
+export function trLine(text) {
+  const k = DI[lang];
+  if (k === undefined || !text || typeof text !== 'string') return text;
+  const r = DLG[text] || DLG[text.trim()] || MENU[text.trim()];
+  return r && r[k] ? r[k] : text;
+}
+// A message with {name} / {key} / {item} slots: the template and the words in the slots are translated.
+export function fmt(en, vars = {}) { return trLine(en).replace(/\{(\w+)\}/g, (_, k) => trLine(String(vars[k] ?? ''))); }
+// Speaker names in the subtitle strip: "RAVI" -> "రవి"; "RAVI (phone)" keeps the part in brackets translated too.
+export function trName(who) {
+  const k = DI[lang];
+  if (k === undefined || !who) return who || '';
+  const m = /^(.*?)\s*\((.*)\)$/.exec(who), base = m ? m[1] : who, r = DLG['@' + base.toUpperCase()];
+  const b = r ? r[k] : base, x = m ? (DLG['@(' + m[2].toLowerCase() + ')'] || [])[k] || m[2] : '';
+  return x ? `${b} (${x})` : b;
+}
 // The phone's own language, if we have it (else English).
 export function defaultLang() {
   const n = String((typeof navigator !== 'undefined' && navigator.language) || 'en').slice(0, 2).toLowerCase();
   return n === 'od' ? 'or' : LANGS.some((l) => l.id === n) ? n : 'en';
 }
-// The game's menus, buttons, settings and messages are always in English (v9.5). Only VOICES and
-// Vikram's REMINDER TEXT use the chosen language. t() turns a few message keys into English words.
+// t(): a few message keys into English words, then (v13.1) into Hindi / Telugu when the line is known.
 const EN = {
   VOICE_OK: 'Phone voice ready ✓', VOICE_MISSING: 'No voice for this language on this device, so the game stays silent. Add the voice to hear Vikram.',
   VOICE_TIP: 'Best voices: the Android app. On PC, the Edge browser has natural voices for all these languages.',
-  STORY_NOTE: 'Vikram\'s reminders and everyone\'s voices use this language; menus and buttons stay in English. Story scenes: English subtitles.',
+  STORY_NOTE: 'Hindi and Telugu: the story, people, tips and menus are all in your language. Other languages: Vikram\'s reminders and the voices.',
   'FREE ROAM OBJECTIVE': null,
 };
-export function t(en) { return en in EN ? EN[en] : en; }
+export function t(en) { return trLine(en in EN ? EN[en] : en); }
 export function tLabel(label) { return String(label); }
-// The page stays English; only the language name on the voice button changes (main.js).
-export function applyLanguage() { document.documentElement.lang = 'en'; document.body.classList.remove('lang-in'); }
+// v13.1: menus and screens in Hindi / Telugu (the action buttons keep their short English words).
+// Every text on the page is checked once; the English is kept, so switching back to English restores it.
+const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA']);
+export function applyLanguage() {
+  const k = DI[lang];
+  document.documentElement.lang = k === undefined ? 'en' : lang;
+  document.body.classList.toggle('lang-in', k !== undefined);
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const p = n.parentElement;
+    if (!p || SKIP.has(p.tagName) || p.closest('.hud-btn, #touch-layer, #lang-grid')) continue;
+    const en = n.__en ?? n.nodeValue, key = en.trim();
+    if (!key || !/[A-Za-z]/.test(key)) continue;
+    const r = MENU[key] || DLG[key];
+    if (!r && n.__en === undefined) continue;
+    if (n.__en === undefined) n.__en = en;
+    n.nodeValue = r && k !== undefined && r[k] ? en.replace(key, r[k]) : en;
+  }
+}
 
 // ---------- Vikram's own lines, said in the chosen language ----------
 // Whole sentences in the language only (no English names inside): the mission box on top shows the details.

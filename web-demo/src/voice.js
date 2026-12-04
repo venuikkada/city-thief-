@@ -8,7 +8,7 @@
 //   - Meeting people: Vikram greets them, they answer in their own voice.
 // In the Android app the phone's own TTS engine is used through a small bridge (window.AndroidTTS).
 import { pick } from './util.js';
-import { getLang, langTag, sayObjective, sayReminder, sayGreeting, spoken, stepWord, localTask, remindText, speakTask, remindSpeech } from './i18n.js';
+import { getLang, storySpoken, langTag, sayObjective, sayReminder, sayGreeting, spoken, stepWord, localTask, remindText, speakTask, remindSpeech } from './i18n.js';
 
 // Who sounds how. sex: m / f, pitch and rate tweak the same voice so characters sound different.
 const CAST = {
@@ -236,6 +236,8 @@ export class Voice {
   }
 
   done() { this.cur = null; this.busyUntil = 0; }
+  // v13.1: the player tapped the subtitle - stop this story line only (queued lines and the next task stay).
+  skip() { if (!this.cur || this.cur.prio !== 3) return; this.done(); try { if (this.native) this.native.stop(); else if (this.web) this.web.cancel(); } catch (e) { /* ignore */ } }
 
   // Is a line still being spoken? (subtitles wait for it)
   get speaking() {
@@ -305,7 +307,7 @@ export class Voice {
     const m = g.mission;
     if (this.pendingObj) {
       this.objDelay -= dt;
-      const subsBusy = getLang() === 'en' ? (g.hud.subQueue.length || g.hud.subT > 0) : false;   // v11: (other languages: story lines are text only - do not wait for them)
+      const subsBusy = storySpoken() ? (g.hud.subQueue.length || g.hud.subT > 0) : false;   // v13.1: English, Hindi and Telugu story lines are spoken - wait for them (other languages: text only)
       if (this.objDelay <= 0 && !subsBusy && !this.speaking) {
         const raw = this.pendingObj, x = objectiveToSpeech(raw), n = this.pendingStep || 0;
         this.pendingObj = null; this.pendingStep = 0;
@@ -330,7 +332,7 @@ export class Voice {
     const sp = Math.hypot(P.vx || 0, P.vz || 0);
     const busy = (g.dispatch.stars > 0 && sp > 1) || (P.inCar && g.driving.speed > 6) || sp > 3.5;   // (v11.1: standing still = stuck, even with police about: remind at the normal pace)
     this.idleT += busy ? dt * 0.35 : dt;
-    const subsWait = getLang() === 'en' ? (g.hud.subQueue.length || g.hud.subT > 0) : g.hud.subQueue.length > 0;
+    const subsWait = storySpoken() ? (g.hud.subQueue.length || g.hud.subT > 0) : g.hud.subQueue.length > 0;
     if (this.idleT > 22 + this.reminders * 12 && this.reminders < 3 && !subsWait && !this.speaking) {
       const x = objectiveToSpeech(m.objectiveText);
       // v10.4: every language - Vikram says the reminder (and the text); from the 2nd reminder on he also

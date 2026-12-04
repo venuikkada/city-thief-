@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { CharacterRig } from './characters.js';
 import { AmbientPerson } from './ambient.js';
-import { t as tr, tLabel } from './i18n.js';
+import { t as tr, tLabel, trLine, getLang } from './i18n.js';
 import { dist, yawOf, pick } from './util.js';
 import { moodFor, MOOD_LABEL, lineFor } from './folk.js';
 
@@ -90,9 +90,21 @@ export class Interact {
   // L: a line from line() - spoken only when it is in the player's language.
   speak(p, text, kind = '', L = null) {
     if (!p) return;
+    if (!L) { const loc = trLine(text); if (loc !== text) { L = { lang: getLang(), en: text }; text = loc; } }   // v13.1: Hindi / Telugu
     if (this.game.voice) this.game.voice.person(p, text, L ? { lang: L.lang, en: L.en } : {});   // said out loud in their own voice
     let b = this.bubbles.find((x) => x.who === p) || this.bubbles.find((x) => !x.who) || this.bubbles.reduce((a, x) => (x.t < a.t ? x : a));
-    b.who = p; b.t = 2.6; b.el.textContent = text; b.el.className = 'bubble ' + kind;
+    b.who = p; b.t = 2.6; b.el.textContent = text; b.el.className = 'bubble hidden ' + kind;
+    this.placeBubble(b);   // v13.1: shown only once it sits over the speaker (never parked at the top-left corner)
+  }
+  // Put a bubble over its speaker's head; hidden when the speaker is gone, off screen or far away.
+  placeBubble(b) {
+    const p = b.who, cam = this.game.camera, W = innerWidth, H = innerHeight;
+    if (!p || p.removed || p.dead || (p.mesh && !p.mesh.parent) || !cam) { b.el.classList.add('hidden'); return false; }
+    _v.set(p.x, (p.groundY ?? 0) + 2.1, p.z).project(cam);
+    const vis = _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1 && dist(p.x, p.z, cam.position.x, cam.position.z) < 45;
+    b.el.classList.toggle('hidden', !vis);
+    if (vis) b.el.style.transform = `translate(${((_v.x + 1) / 2) * W}px, ${((1 - _v.y) / 2) * H}px) translate(-50%, -100%)`;
+    return vis;
   }
 
   candidates() {
@@ -329,16 +341,12 @@ export class Interact {
 
   // ---------- Bubbles ----------
   updateBubbles(dt) {
-    const g = this.game, cam = g.camera, W = innerWidth, H = innerHeight;
     for (const b of this.bubbles) {
       if (!b.who) continue;
       b.t -= dt;
       const p = b.who;
       if (b.t <= 0 || p.removed || (p.mesh && !p.mesh.parent)) { b.who = null; b.el.classList.add('hidden'); continue; }
-      _v.set(p.x, (p.groundY ?? 0) + 2.1, p.z).project(cam);
-      const vis = _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1 && dist(p.x, p.z, cam.position.x, cam.position.z) < 45;
-      b.el.classList.toggle('hidden', !vis);
-      if (vis) b.el.style.transform = `translate(${((_v.x + 1) / 2) * W}px, ${((1 - _v.y) / 2) * H}px) translate(-50%, -100%)`;
+      this.placeBubble(b);
     }
     // Robbed people notice a few seconds later.
     for (const p of this.game.peds) {

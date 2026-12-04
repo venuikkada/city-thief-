@@ -43,7 +43,7 @@ import { AudioManager, guard } from './audioman.js';
 guard(GameAudio, 'audio'); guard(Music, 'music'); guard(Radio, 'radio'); guard(Ambience, 'ambience'); guard(Voice, 'voice');   // v13.1: sound problems never stop the game
 import { LayoutEditor, applyLayout } from './layout.js';
 import { inNavapur, TOWNS } from './geo.js';
-import { LANGS, setLang, getLang, t as tr, applyLanguage, howGuide, howLine } from './i18n.js';
+import { LANGS, setLang, getLang, firstLang, trLine, t as tr, applyLanguage, howGuide, howLine } from './i18n.js';
 import { FreeWorld } from './freeworld.js';
 import { Streamer } from './stream.js';
 import { Regions } from './regions.js';
@@ -74,13 +74,15 @@ const TIPS_KEY = 'cityThief.tips.v1';   // v13: one-time tips already shown
 const isTouch = matchMedia('(pointer: coarse)').matches;
 // v13: the towns outside Navapur (for the footstep and echo place) - their streets plus a margin.
 const TOWN_BOX = Object.values(TOWNS).map((t) => [Math.min(...t.xs) - 30, Math.max(...t.xs) + 30, Math.min(...t.zs) - 30, Math.max(...t.zs) + 30]);
-const DEFAULTS = { look: 1, aim: 0.6, btn: 1, invert: false, sound: true, music: true, voice: true, diff: 1, gfx: null, assist: isTouch, drive: 'buttons', v: 5, time: 'live', vib: true, lefty: false, keymap: {}, volMaster: 1, volSfx: 1, volMusic: 1, volVoice: 1 };
+const DEFAULTS = { look: 1, aim: 0.6, btn: 1, invert: false, sound: true, music: true, voice: true, diff: 1, gfx: null, assist: isTouch, drive: 'buttons', v: 5, time: 'live', vib: true, lefty: false, keymap: {}, volMaster: 1, volSfx: 1, volMusic: 1, volVoice: 1, subs: true, subSize: 'M' };
 function loadSettings() {
   try { return Object.assign({ ...DEFAULTS }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); }
   catch (e) { return { ...DEFAULTS }; }
 }
 const settings = loadSettings();
-setLang(settings.lang || 'en');   // menus, police and shop messages, Vikram's reminders (v9.3)
+// v13.1: the first launch uses the phone's language (Telugu / Hindi / else English); Settings > Language changes it.
+if (settings.lang === undefined) { settings.lang = firstLang(); try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* fine */ } }
+setLang(settings.lang || 'en');   // story, people, tips, menus (Hindi / Telugu), Vikram's reminders (all languages)
 if (settings.v !== 5) { settings.drive = 'buttons'; settings.music = true; settings.v = 5; }   // v5: arrow buttons for cars by default
 if (!settings.v12) { settings.time = 'live'; settings.v12 = 1; }   // v12: the day/night clock runs in free roam
 const params = new URLSearchParams(location.search);
@@ -957,8 +959,6 @@ class Game {
     this.music.setLevel(0);
     this.atmo.set('night', true);   // the menu flies over the neon seafront at night
     if (!this.dailyChecked) { this.dailyChecked = true; setTimeout(showDaily, 600); }
-    // First time: choose a language (one tap; the globe button changes it any time).
-    if (settings.lang === undefined && !this.langAsked && !navigator.webdriver) { this.langAsked = true; setTimeout(openLangPicker, 350); }
   }
 
   // v13 cinematic view: no HUD, film bars (buttons stay, faint). F2 or Pause > CINEMATIC VIEW.
@@ -1117,6 +1117,8 @@ class Game {
     this.driving.mode = settings.drive === 'buttons' ? 'buttons' : 'joystick';
     document.body.classList.toggle('drive-buttons', this.driving.mode === 'buttons');
     document.documentElement.style.setProperty('--bs', settings.btn);
+    document.body.classList.toggle('subs-off', settings.subs === false);   // v13.1: subtitles on / off and size
+    for (const z of ['s', 'l']) document.body.classList.toggle('subs-' + z, String(settings.subSize || 'M').toLowerCase() === z);
     if (this.audio.enabled) this.audio.setMuted(!settings.sound);
     if (this.music) this.music.setEnabled(!!settings.music);
     if (this.voice) { this.voice.enabled = settings.voice !== false; if (!this.voice.enabled) this.voice.stop(); }
@@ -1453,7 +1455,7 @@ const LOAD_TIPS = [
   'Rain makes the roads slippery - brake early.',
 ];
 let loadTipI = Math.floor(Math.random() * LOAD_TIPS.length);
-const showLoadTip = () => { const e = $('load-tip'); if (e) e.textContent = '💡 ' + LOAD_TIPS[loadTipI++ % LOAD_TIPS.length]; };
+const showLoadTip = () => { const e = $('load-tip'); if (e) e.textContent = '💡 ' + trLine(LOAD_TIPS[loadTipI++ % LOAD_TIPS.length]); };
 showLoadTip();
 const loadTipTimer = setInterval(showLoadTip, 3500);
 game.load((p) => { $('load-bar').style.width = Math.round(p * 100) + '%'; })
@@ -1599,7 +1601,7 @@ function openSettings(from) {
   $('set-diff').value = String(settings.diff); $('set-gfx').value = settings.gfx || 'auto';
   $('set-fps').checked = !!settings.fps;
   $('set-assist').checked = !!settings.assist; $('set-drive').value = settings.drive; $('set-music').checked = !!settings.music;
-  $('set-voice').checked = settings.voice !== false;
+  $('set-voice').checked = settings.voice !== false; $('set-subs').checked = settings.subs !== false; $('set-subsize').value = settings.subSize || 'M';
   $('set-vib').checked = settings.vib !== false; $('set-lefty').checked = !!settings.lefty;
   $('set-vmaster').value = settings.volMaster ?? 1; $('set-vsfx').value = settings.volSfx ?? 1; $('set-vmusic').value = settings.volMusic ?? 1; $('set-vvoice').value = settings.volVoice ?? 1;
   game.showScreen('settings-screen');
@@ -1608,7 +1610,7 @@ function saveSettings() {
   settings.look = $('set-look').value; settings.aim = $('set-aim').value; settings.btn = $('set-btn').value;
   settings.invert = $('set-invert').checked; settings.sound = $('set-sound').checked; settings.diff = $('set-diff').value;
   settings.assist = $('set-assist').checked; settings.drive = $('set-drive').value; settings.music = $('set-music').checked;
-  settings.voice = $('set-voice').checked;
+  settings.voice = $('set-voice').checked; settings.subs = $('set-subs').checked; settings.subSize = $('set-subsize').value;
   settings.vib = $('set-vib').checked; settings.lefty = $('set-lefty').checked;
   settings.volMaster = Number($('set-vmaster').value); settings.volSfx = Number($('set-vsfx').value); settings.volMusic = Number($('set-vmusic').value); settings.volVoice = Number($('set-vvoice').value);
   const gfxSel = $('set-gfx').value, gfx = gfxSel === 'auto' ? autoQuality : gfxSel;
@@ -1620,7 +1622,7 @@ function saveSettings() {
   game.applySettings();
   if (gfxChanged) location.href = location.pathname;   // new graphics level needs a reload
 }
-for (const id of ['set-look', 'set-aim', 'set-btn', 'set-invert', 'set-sound', 'set-diff', 'set-assist', 'set-drive', 'set-music', 'set-voice', 'set-fps', 'set-vib', 'set-lefty', 'set-vmaster', 'set-vsfx', 'set-vmusic', 'set-vvoice']) $(id).addEventListener('change', saveSettings);
+for (const id of ['set-look', 'set-aim', 'set-btn', 'set-invert', 'set-sound', 'set-diff', 'set-assist', 'set-drive', 'set-music', 'set-voice', 'set-subs', 'set-subsize', 'set-fps', 'set-vib', 'set-lefty', 'set-vmaster', 'set-vsfx', 'set-vmusic', 'set-vvoice']) $(id).addEventListener('change', saveSettings);
 // v13: PC KEYS - change any key (tap the key, press the new one; the two keys swap jobs, nothing is lost).
 const KEY_ACTIONS = [['Move forward / gas', 'w'], ['Move back / brake', 's'], ['Move left', 'a'], ['Move right', 'd'], ['Sprint / nitro', 'shift'],
   ['Jump / handbrake', ' '], ['Climb', 'l'], ['Crouch', 'c'], ['Reload', 'r'], ['Switch gun', 'q'], ['Get in / out', 'e'], ['Pick up', 'g'],
