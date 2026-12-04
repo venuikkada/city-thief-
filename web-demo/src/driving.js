@@ -180,7 +180,7 @@ export class Driving {
       c.x = t.x; c.z = t.z;
       for (const o of g.cars) {
         if (o === c || o.exploded || Math.abs(o.x - c.x) > 5 || Math.abs(o.z - c.z) > 5) continue;
-        if (dist(o.x, o.z, c.x, c.z) < (c.halfL + o.halfL) * 0.75) { hit = true; o.takeDamage(c.coastV * 9, true); }
+        if (dist(o.x, o.z, c.x, c.z) < (c.halfL + o.halfL) * 0.75) { hit = true; o.takeDamage(c.coastV * 9, true, 'ram'); }
       }
       for (const h of g.humans()) if (!h.dead && Math.abs(h.x - c.x) < 3 && Math.abs(h.z - c.z) < 3 && dist(h.x, h.z, c.x, c.z) < c.halfL) h.takeDamage(c.coastV * 14, true, c.x, c.z);
       if (hit) {
@@ -753,7 +753,7 @@ export class Driving {
             g.audio.crash(0.7); g.camera3p.shake(0.7);
             o.speed *= 0.3;
           } else o.speed = 0;
-          if (sp > 6) o.takeDamage(sp * 1.5, true);
+          if (sp > 6) o.takeDamage(sp * 1.5, true, 'ram');
           this.nearOK = false;
           if (this.driftPts > 0) { this.driftPts = 0; this.driftT = 0; g.hud.setDrift(0); g.hud.popup('DRIFT LOST', 'bad'); }
         }

@@ -1,4 +1,4 @@
-// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version 5c41c7b16d.
+// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version 20caa23226.
 // v13: each file has a hash of its contents - an update downloads only the files that changed.
 const CACHE = 'citythief-files';
 const FILES = {
@@ -142,8 +142,8 @@ const FILES = {
   "./src/controls.js": "51a63aaaae",
   "./src/daily11.js": "5e65a04405",
   "./src/director.js": "693e5a8c1e",
-  "./src/dlg131.js": "87fcdd4008",
-  "./src/driving.js": "5049e46256",
+  "./src/dlg131.js": "b868394fcb",
+  "./src/driving.js": "71eb74babc",
   "./src/envfx.js": "037d9566c9",
   "./src/events12.js": "a3d980237e",
   "./src/fleet.js": "127bd53bef",
@@ -153,7 +153,7 @@ const FILES = {
   "./src/hard11.js": "62dc84457e",
   "./src/heligun.js": "8483fb95c2",
   "./src/hud.js": "901dc1a550",
-  "./src/i18n.js": "d336dc82f8",
+  "./src/i18n.js": "4a72e2f426",
   "./src/interact.js": "efb0f7aa4f",
   "./src/interiors.js": "bc583311c1",
   "./src/jobs.js": "e70d9cf745",
@@ -175,7 +175,7 @@ const FILES = {
   "./src/places.js": "ff985b1699",
   "./src/platforms.js": "39d3e53cea",
   "./src/player.js": "5c1c12f0cb",
-  "./src/police.js": "fa7ebb9e73",
+  "./src/police.js": "9908dc7038",
   "./src/props11.js": "457a9c8517",
   "./src/races.js": "e3930b3475",
   "./src/radio.js": "e12a97d0a5",
@@ -205,7 +205,7 @@ const FILES = {
   "./src/synthwork.js": "c53579f8cc",
   "./src/terrain.js": "5c15228ef5",
   "./src/textures.js": "e3adca0037",
-  "./src/traffic.js": "4b1e77dd65",
+  "./src/traffic.js": "6ae54c3b84",
   "./src/util.js": "525b17eeb2",
   "./src/vehicles.js": "fbc67ba314",
   "./src/voice.js": "ae2ae4f342",

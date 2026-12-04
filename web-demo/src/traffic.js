@@ -448,8 +448,9 @@ export class Car {
   stopSpeed(d) { return d <= 0 ? 0 : Math.sqrt(2 * this.brake * 0.7 * d); }
 
   // Bullets and crashes damage cars. A wrecked car catches fire, then EXPLODES (chain reactions!).
-  takeDamage(amount, byPlayer = false) {
+  takeDamage(amount, byPlayer = false, how = 'hit') {
     if (this.exploded) return;
+    if (byPlayer && this.isPolice && amount > 0 && this.game.dispatch) this.game.dispatch.policeCarHit(this, how);   // v13.2: the police respond
     // v11.6: the car HE drives does not burn before 20 crashes - until then it stops at "badly damaged" (16%),
     // whatever hits it (blasts, rams, spikes, a broken engine). From crash 20 on it can catch fire as before.
     if (this.playerControlled && (this.crashes || 0) < 20) this.health = Math.max(this.health - amount, Math.min(this.health, 16));
@@ -507,6 +508,7 @@ export class Car {
     this.hopT = 0;
     if (this.onExploded) this.onExploded();
     if (this.isPolice && byPlayer && g.rewards) { g.rewards.event('POLICE CAR DESTROYED', 300, 25); g.emit('policecar'); }
+    if (this.isPolice && byPlayer && !this.playerControlled && g.dispatch) g.dispatch.crime('wreck_police', this.x, this.z);   // v13.2
     g.emit('explosion');
   }
 

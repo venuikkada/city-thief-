@@ -162,6 +162,31 @@ export class Dispatch {
     for (const o of this.game.officers) if (!o.dead && !o.gang && dist(o.x, o.z, x, z) < 25) { o.forceHostile = true; o.engaged = true; o.returning = false; }
   }
 
+  // v13.2 (the player asked): hit or shoot a cop, ram / shoot / bomb / steal a police car - and the police
+  // respond AT ONCE: no 2-3 minute wait and no breather - every car on the road joins in and backup comes now.
+  // (The 2-minute grace still holds: they cannot kill or arrest him in the first 2 minutes.)
+  attacked(x, z, strong = false) {
+    const g = this.game;
+    if (!this.stars) return;
+    const waiting = this.respondT > 0;
+    if (!waiting && !this.lullOn) { if (strong) this.sendNear(6); return; }   // already after him: a car comes over
+    if (this.lullOn) this.backup(); else this.arrive();
+    this.report(x, z);
+    if (g.time - (this.attackMsgT ?? -99) > 20) {
+      this.attackMsgT = g.time;
+      this.onMessage('POLICE ATTACKED - THEY ARE COMING NOW!');
+      if (g.voice) g.voice.sayLine('POLICE', 'copHit', COP_HIT, { prio: 2 });
+    }
+  }
+
+  // v13.2: a police car took damage from him (rams over 22 km/h, bullets, the heli gun, bombs).
+  policeCarHit(car, how) {
+    const g = this.game;
+    if (car.playerControlled || g.time - (car.attackT ?? -99) < 1.5) return;
+    car.attackT = g.time;
+    this.crime(how === 'ram' ? 'ram_police' : 'shoot_police', car.x, car.z);
+  }
+
   clear(escaped) {
     if (!this.stars) return;
     this.stars = 0; this.respondT = 0; this.trackT = 0;
@@ -193,10 +218,14 @@ export class Dispatch {
         else if (!this.stars && this.reportTimer < 0) { this.reportTimer = 5; this.reportX = x; this.reportZ = z; }   // people call the police
         break;
       case 'kill_ped': this.setStars(seen ? Math.min(5, Math.max(1, this.stars + 1)) : Math.max(1, this.stars), x, z); break;
-      case 'hit_cop': this.setStars(Math.max(this.stars, 2), x, z); this.provoked(x, z); break;
-      case 'kill_cop': this.lastCopKill = this.game.time; this.setStars(Math.min(5, Math.max(2, this.stars + 1)), x, z); this.report(x, z); this.provoked(x, z); break;
+      case 'hit_cop': this.setStars(Math.max(this.stars, 2), x, z); this.provoked(x, z); this.attacked(x, z); break;
+      case 'kill_cop': this.lastCopKill = this.game.time; this.setStars(Math.min(5, Math.max(2, this.stars + 1)), x, z); this.report(x, z); this.provoked(x, z); this.attacked(x, z, true); break;
       case 'carjack': if (seen) this.setStars(Math.max(this.stars, 1), x, z); break;
-      case 'steal_police': this.setStars(Math.max(this.stars, 2), x, z); break;
+      case 'steal_police': this.setStars(Math.max(this.stars, 2), x, z); this.attacked(x, z); break;
+      // v13.2: he rammed (1 star), shot or bombed (2 stars) or wrecked a police car - they respond at once
+      case 'ram_police': this.setStars(Math.max(this.stars, 1), x, z); this.attacked(x, z); break;
+      case 'shoot_police': this.setStars(Math.max(this.stars, 2), x, z); this.attacked(x, z); break;
+      case 'wreck_police': this.setStars(Math.max(this.stars, 2), x, z); this.attacked(x, z, true); break;
       case 'run_over': this.setStars(Math.max(this.stars, seen ? 2 : 1), x, z); break;
       default: break;
     }
@@ -393,6 +422,7 @@ export class Dispatch {
 // ---------------------------------------------------------------------------
 const RAID_START = ['Police! He is hiding inside. Search every corner!', 'All units, he went into the building. Go in, go in!',
   'Block the gaps! Nobody leaves this compound!'];
+const COP_HIT = ['Officer under attack! All units, move in now!', 'Police vehicle hit! Backup, go go go!'];   // v13.2
 const RAID_SEE = ['Ruk jao! Police! Hands up!', 'There he is! Don\'t move!', 'Haath upar! You are under arrest!', 'Stop right there, Vikram!'];
 class Raid {
   constructor(game, block, lx, lz, stars) {
@@ -1199,6 +1229,7 @@ class Helicopter {
   // v13.1: bullets (his front / side gun from the air, or a rifle from the ground).
   takeDamage(amount, byPlayer) {
     if (this.down) return;
+    if (byPlayer && this.game.time - (this.attackT ?? -99) > 1.5) { this.attackT = this.game.time; this.game.dispatch.crime('shoot_police', this.x, this.z); }   // v13.2
     this.health -= amount;
     if (this.health <= 0) this.shotDown(byPlayer);
   }
