@@ -367,6 +367,19 @@ export class GameAudio {
   click() { if (!this.play('dry', { vol: 0.5, vary: 0.05 })) this.burst(0.2, 3000, 2500, 0.03, 'bandpass'); }
   ping() { if (!this.play('impact_metal', { vol: 0.35, vary: 0.2, wet: 0.1 })) this.burst(0.18, 5000, 3000, 0.08, 'bandpass'); }
   hurt() { this.thump(0.3, 90, 0.18); this.play('body_hit', { vol: 0.35, rate: 0.85, vary: 0.1 }); }
+  // v13.1: heartbeat below 25% health - 'lub-dub' (a triangle wave so phone speakers can play it too).
+  heartbeat(k = 1) {
+    if (!this.enabled || !this.ctx) return;
+    try {
+      const ctx = this.ctx, t0 = ctx.currentTime;
+      for (const [d, v, f] of [[0, 0.5, 96], [0.2, 0.36, 82]]) {
+        const o = ctx.createOscillator(), gn = ctx.createGain(), t = t0 + d;
+        o.type = 'triangle'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(46, t + 0.15);
+        gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(v * k, t + 0.018); gn.gain.exponentialRampToValueAtTime(0.0008, t + 0.17);
+        o.connect(gn).connect(this.master); o.start(t); o.stop(t + 0.2);
+      }
+    } catch (e) { /* (sound is optional) */ }
+  }
   crash(k) {
     if (this.has('crash')) { this.play(k > 0.55 ? 'crash' : 'bump', { vol: Math.min(1, 0.35 + k * 0.6), vary: 0.08, wet: 0.12 }); return; }
     this.burst(0.7 * k, 1800, 120, 0.45); this.thump(0.6 * k, 70, 0.3);

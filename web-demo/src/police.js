@@ -1017,7 +1017,7 @@ export class Officer {
     if (!(res.hit && hit) && g.ambience && g.ambience.ready) {
       const hx = target.x - muzzle.x, hz = target.z - muzzle.z, along = Math.max(0, Math.min(Math.min(res.t, 60), hx * dir.x + hz * dir.z));
       const cx = muzzle.x + dir.x * along, cz = muzzle.z + dir.z * along;
-      if (Math.hypot(cx - target.x, cz - target.z) < 2.4 && along < Math.min(res.t, 60)) g.audio.whiz(g.ambience.where(cx, cz).pan);
+      if (Math.hypot(cx - target.x, cz - target.z) < 2.4 && along < Math.min(res.t, 60)) { g.audio.whiz(g.ambience.where(cx, cz).pan); P.lastFight = g.time; }
     }
   }
 }

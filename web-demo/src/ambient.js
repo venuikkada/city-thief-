@@ -3,11 +3,11 @@
 // people at fountains) who appear when you come near. Ravi's old warehouse.
 // People run and hide when there is shooting.
 import * as THREE from 'three';
-import { CharacterRig, randomPersonRig } from './characters.js';
+import { CharacterRig, randomPersonRig, LOOK } from './characters.js';
 import { part, mergeParts, BOX, vertexColorMaterial, signGeometry } from './mesh.js';
 import { FOOT_TOP } from './world.js';
 import { makeGun, makeSight, WEAPONS } from './weapons.js';
-import { dist, rotateTowards, yawOf, moveTowards, pick, pushOutOfBox } from './util.js';
+import { dist, rotateTowards, yawOf, moveTowards, pick, pushOutOfBox, angleDiff } from './util.js';
 
 // Shared by everyone you can talk to: stand still facing Vikram (talking, hands up, phoning the police),
 // or stumble back after a push. Returns true when it handled this frame.
@@ -99,6 +99,16 @@ export class AmbientPerson {
       else this.walkTo = null;
     } else if (this.faceTarget) {
       this.yaw = rotateTowards(this.yaw, yawOf(this.faceTarget.x - this.x, this.faceTarget.z - this.z), 4 * dt);
+    } else if (this.state === 'idle' && !this.seated && this.rig.gesture !== 'sit') {
+      // v13.1: Vikram standing behind me - turn the whole body round slowly (the neck never twists like an owl);
+      // once he has gone, drift back to the way I was facing.
+      if (this.rig.lookBehind) {
+        if (this.lookHome === undefined) this.lookHome = this.yaw;
+        this.yaw = rotateTowards(this.yaw, yawOf(LOOK.x - this.x, LOOK.z - this.z), 1.4 * dt);
+      } else if (this.lookHome !== undefined && !this.rig.lookSeen) {
+        this.yaw = rotateTowards(this.yaw, this.lookHome, 0.8 * dt);
+        if (Math.abs(angleDiff(this.yaw, this.lookHome)) < 0.02) this.lookHome = undefined;
+      }
     }
     this.speed = moveTowards(this.speed, speed, 8 * dt);
     if (this.speed > 0.01) {

@@ -12,6 +12,7 @@ import { CharacterRig, strafeYaw, twistTo } from './characters.js';
 import { WEAPONS, WEAPON_ORDER, SIGHTS, SIGHT_ORDER, makeGunRig, setGunSight, castShot } from './weapons.js';
 import { placeGun } from './police.js';
 import { FOOT_TOP } from './world.js';
+import { chapterOf, BOSS_IDS } from './hard11.js';
 
 const _dir = new THREE.Vector3(), _aim = new THREE.Vector3(), _muz = new THREE.Vector3(), _hp = new THREE.Vector3(), _hd = new THREE.Vector3(), _to = new THREE.Vector3();
 const _bp = new THREE.Vector3(), _bx = new THREE.Vector3(), _by = new THREE.Vector3(), _bz = new THREE.Vector3(), _bm = new THREE.Matrix4();
@@ -21,6 +22,12 @@ const _qKick = new THREE.Quaternion(), _xAxis = new THREE.Vector3(1, 0, 0);
 const TOUGH = 0.65;        // all damage to Vikram x0.65 (v9.3: he lasts longer in a fight)
 const PUNCH_DAMAGE = 50;
 const GRACE_FLOOR = 12;    // health he keeps against the police in the 2-minute grace
+// v13.1 fight health: from full health Vikram lasts about 2 minutes in a normal gunfight (3-5 enemies), armour adds about
+// a minute, and later chapters / bosses hit harder but can never take him down in under 60 s. Every hit still shows and
+// hurts, but health can only fall so fast: a little at once ('bank' seconds of fight), then a steady rate. After 6 s
+// with no fighting (no hits, no shots) health refills to 100% in about 20 s.
+const FIGHT = { time: 120, armorTime: 60, bank: 8, maxMul: 1.7, quiet: 6, refill: 20 };
+const FIGHT_SRC = { police: 1, gang: 1, enemy: 1, blast: 1, heli: 1 };
 
 // v11.2: how far along the line (x, z) + t (fx, fz) the box R (x0, z0, x1, z1) starts (1 if it is not on the line).
 function rayIn(x, z, fx, fz, R) {
@@ -260,7 +267,8 @@ export class Player {
     const m0 = this.game.mission; if (m0 && m0.easy) amount *= 0.6;   // v10.6: missions 1-5 are easy - he takes 40% less damage
     if (this.dive && !this.dive.land) amount *= 0.25;   // hard to hit in the middle of a dive
     if (this.inCar) amount *= 0.45;   // the car body protects you a bit
-    if (this.armor > 0) { const a = Math.min(this.armor, amount * 0.7); this.armor -= a; amount -= a; }
+    if (FIGHT_SRC[src]) amount = this.governHit(amount, src === 'blast');
+    else if (this.armor > 0) { const a = Math.min(this.armor, amount * 0.7); this.armor -= a; amount -= a; }
     // v9.7: the first 2 minutes of a police chase, police bullets cannot finish him - time to fight back.
     const D = this.game.dispatch;
     if (src === 'police' && D && D.graceLeft > 0 && this.health - amount < GRACE_FLOOR) {
@@ -268,12 +276,36 @@ export class Player {
       if (!this.graceTipT || this.game.time - this.graceTipT > 20) { this.graceTipT = this.game.time; this.game.hud.toast(`The police can't finish you for ${Math.ceil(D.graceLeft)}s - fight back, take them all down!`); }
     }
     this.health -= amount;
-    this.lastHurt = this.game.time;
+    this.lastHurt = this.lastFight = this.game.time;
     this.game.hud.hurt(fromX, fromZ, amount);
     this.game.audio.hurt();
     if (amount > 1) this.game.vibrate(amount > 20 ? 70 : 28, amount > 20 ? 0.8 : 0.35);   // v13: a buzz when hit
     if (!this.inCar && this.rig.hit) this.rig.hit(fromX, fromZ, amount);   // v13: flinch
     if (this.health <= 0) this.die(fromX, fromZ);
+  }
+
+  // v13.1: how much of a gunfight hit really comes off (see FIGHT). Armour takes the hits first and lasts about a minute.
+  governHit(amount, blast) {
+    const now = this.game.time;
+    this.fightBank = Math.min(FIGHT.bank, (this.fightBank ?? FIGHT.bank) + Math.max(0, now - (this.fightBankT ?? now)));
+    this.fightBankT = now;
+    const mul = this.fightMul(), floor = blast ? -16 : 0;   // (a blast may take a bigger bite - then the next hits glance off for a while)
+    const room = () => Math.max(0, this.fightBank - floor);
+    if (this.armor > 0) {
+      const r = (100 / FIGHT.armorTime) * mul, a = Math.min(this.armor, amount, room() * r);
+      this.armor -= a; this.fightBank -= a / r;
+      if (this.armor > 0.05) return 0;
+      this.armor = 0; amount -= a;
+    }
+    const r = (100 / FIGHT.time) * mul, h = Math.min(Math.max(0, amount), room() * r);
+    this.fightBank -= h / r;
+    return h;
+  }
+  // Later chapters and bosses hit harder (x1 .. x1.7: 2 minutes down to never under 60 s).
+  fightMul() {
+    const m = this.game.mission, id = m && m.def && m.def.id;
+    if (!id || m.done) return 1;
+    return Math.min(FIGHT.maxMul, 1 + (chapterOf(id) - 1) * 0.08 + (BOSS_IDS.includes(id) ? 0.12 : 0));
   }
 
   die(fromX = this.x, fromZ = this.z - 1) {
@@ -760,11 +792,11 @@ export class Player {
     if (g.rewards && g.mode === 'play') g.hud.popup('BULLET TIME', 'bonus');
   }
 
-  // Health slowly comes back when you are not hit for a while.
+  // v13.1: health comes back after a fight - 6 s with no hits and no shots, then 100% in about 20 s (hard missions too).
   regen(dt) {
-    const m = this.game.mission, hard = m && m.hard && !m.done;
-    const cap = hard ? this.maxHealth * 0.6 : this.maxHealth;   // v11.5: no free full heal in a hard mission
-    if (!this.dead && this.health < cap && this.game.time - this.lastHurt > (hard ? 6 : 4)) this.health = Math.min(cap, this.health + (hard ? 4 : 8) * dt);
+    const t = this.game.time, quiet = t - Math.max(this.lastHurt, this.lastFight ?? -99) > FIGHT.quiet;
+    this.regenOn = !this.dead && quiet && this.health < this.maxHealth;
+    if (this.regenOn) this.health = Math.min(this.maxHealth, this.health + (this.maxHealth / FIGHT.refill) * dt);
   }
 
   // Hand fight: a punch (or a hit with the gun) at a cop or gangster right next to him.
@@ -819,6 +851,7 @@ export class Player {
 
   // On foot: shoot from the camera through the crosshair (or through the sight when aiming).
   fire() {
+    this.lastFight = this.game.time;   // (v13.1: no health refill in the middle of a fight)
     const g = this.game, w = this.weaponDef;
     if (!this.armed) { this.punchSwing(); return; }
     if (!this.useBullet()) return;
@@ -844,6 +877,7 @@ export class Player {
 
   // From the car window: aim where the camera looks, help onto police / enemies / their cars.
   driveBy() {
+    this.lastFight = this.game.time;
     const g = this.game, car = g.driving.car;
     if (!this.armed) {   // empty hands: grab a gun first (pistol first: one hand on the wheel)
       const id = this.bestGun(true);

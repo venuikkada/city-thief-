@@ -17,20 +17,20 @@ const CYL = new THREE.CylinderGeometry(1, 1, 1, 10);
 const CONE = new THREE.ConeGeometry(1, 1, 10);
 
 export const CARTS = [
-  { x: 81.5, z: 37.5, food: 'VADA PAV', price: 30, heal: 40, icon: '🍔', c: 0xd9822b },
-  { x: -6.5, z: -112.5, food: 'PANI PURI', price: 25, heal: 35, icon: '🥟', c: 0x2f8f5b },
-  { x: 6.5, z: 112.5, food: 'CUTTING CHAI', price: 15, heal: 25, icon: '☕', c: 0xb33a2a },
+  { x: 81.5, z: 37.5, food: 'VADA PAV', price: 30, heal: 30, icon: '🍔', c: 0xd9822b },
+  { x: -6.5, z: -112.5, food: 'PANI PURI', price: 25, heal: 30, icon: '🥟', c: 0x2f8f5b },
+  { x: 6.5, z: 112.5, food: 'CUTTING CHAI', price: 15, heal: 30, icon: '☕', c: 0xb33a2a },
   { x: -81.5, z: 37.5, food: 'BHUTTA (ROAST CORN)', price: 20, heal: 30, icon: '🌽', c: 0xe3b23c },
-  { x: 68.5, z: -187.5, food: 'PAV BHAJI', price: 60, heal: 55, icon: '🍛', c: 0xc0392b },
+  { x: 68.5, z: -187.5, food: 'PAV BHAJI', price: 60, heal: 30, icon: '🍛', c: 0xc0392b },
   { x: -143.5, z: 187.5, food: 'SAMOSA', price: 20, heal: 30, icon: '🥟', c: 0x8e5a2b },
-  { x: -1086.5, z: 80, food: 'FISH FRY', price: 80, heal: 60, icon: '🐟', c: 0x2a6fb3 },
-  { x: -1153.5, z: 160, food: 'CUTTING CHAI', price: 15, heal: 25, icon: '☕', c: 0xb33a2a },
-  { x: 46.5, z: 1290, food: 'KACHORI', price: 25, heal: 35, icon: '🥟', c: 0xd9822b },
-  { x: 113.5, z: 1450, food: 'LASSI', price: 40, heal: 40, icon: '🥛', c: 0xf2efe6 },
-  { x: 52, z: 603, food: 'ALOO PARATHA', price: 50, heal: 55, icon: '🫓', c: 0x8e5a2b },
-  { x: -445, z: -790, food: 'NARIYAL PANI', price: 40, heal: 45, icon: '🥥', c: 0x3f8f3a },
-  { x: 150, z: 272, food: 'PANI PURI', price: 25, heal: 35, icon: '🥟', c: 0x2f8f5b },
-  { x: 226, z: 272, food: 'JALEBI', price: 30, heal: 35, icon: '🍩', c: 0xe08a1e },
+  { x: -1086.5, z: 80, food: 'FISH FRY', price: 80, heal: 30, icon: '🐟', c: 0x2a6fb3 },
+  { x: -1153.5, z: 160, food: 'CUTTING CHAI', price: 15, heal: 30, icon: '☕', c: 0xb33a2a },
+  { x: 46.5, z: 1290, food: 'KACHORI', price: 25, heal: 30, icon: '🥟', c: 0xd9822b },
+  { x: 113.5, z: 1450, food: 'LASSI', price: 40, heal: 30, icon: '🥛', c: 0xf2efe6 },
+  { x: 52, z: 603, food: 'ALOO PARATHA', price: 50, heal: 30, icon: '🫓', c: 0x8e5a2b },
+  { x: -445, z: -790, food: 'NARIYAL PANI', price: 40, heal: 30, icon: '🥥', c: 0x3f8f3a },
+  { x: 150, z: 272, food: 'PANI PURI', price: 25, heal: 30, icon: '🥟', c: 0x2f8f5b },
+  { x: 226, z: 272, food: 'JALEBI', price: 30, heal: 30, icon: '🍩', c: 0xe08a1e },
 ];
 const STALLS = {
   clothes: { x: -6.5, z: -37.5, name: 'STYLE BAZAAR', icon: '👕', c: 0x7b3fa0 },

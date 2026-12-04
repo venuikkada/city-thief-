@@ -193,7 +193,7 @@ export class StreetEvents {
             g.hud.showBig('SHAGUN!', '#ffc531', 1.8);
             g.hud.toast(`The groom's uncle hugs you and gives you ${rupees(200)} shagun - and laddoos!`, 4);
             side.pay(200, 'BARAAT SHAGUN');
-            P.health = Math.min(P.maxHealth, P.health + 25);
+            P.health = Math.min(P.maxHealth, P.health + 30);
             g.setMarker(null);
             this.side.freeHud();
           }

@@ -65,6 +65,7 @@ export class Hud {
     this.cache = {};
     this.subQueue = []; this.subT = 0;
     this.hurtT = 0; this.hitT = 0;
+    this.el.lowhp = $('lowhp'); this.el.hpBar = $('health'); this.beatT = 0;   // v13.1
     this.route = null; this.routeT = 0; this.routeFor = null;
     this.buildMapImage();
     this.buildWorldImage();
@@ -534,6 +535,12 @@ export class Hud {
     this.set('hp', E.health.style, Math.max(0, P.health / P.maxHealth * 100).toFixed(0) + '%', 'width');
     this.set('ar', E.armor.style, Math.max(0, Math.min(100, P.armor / 60 * 100)).toFixed(0) + '%', 'width');
     E.health.classList.toggle('low', P.health < 35);
+    // v13.1: below 25% - red screen edges and a heartbeat; a green '+' pulses by the bar while health refills.
+    const lowHp = !P.dead && P.health > 0 && P.health < P.maxHealth * 0.25 && g.mode === 'play';
+    if (this.lowOn !== lowHp && E.lowhp) { this.lowOn = lowHp; E.lowhp.classList.toggle('on', lowHp); }
+    const regen = !!P.regenOn && g.mode === 'play';
+    if (this.regenShown !== regen && E.hpBar) { this.regenShown = regen; E.hpBar.classList.toggle('regen', regen); }
+    if (lowHp) { this.beatT -= dt; if (this.beatT <= 0) { this.beatT = 0.62 + (P.health / P.maxHealth) * 1.4; try { g.audio.heartbeat(); } catch (e) { /* (sound is optional) */ } } } else this.beatT = 0;
     this.set('money', E.money, '₹ ' + g.save.coins.toLocaleString('en-IN'));
 
     // Car.

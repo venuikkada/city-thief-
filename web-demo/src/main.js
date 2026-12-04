@@ -471,7 +471,7 @@ class Game {
     if (P.inCar && this.driving.car === source) { P.health = 0; P.die(x, z - 1); }
     else if (!P.dead) {
       const d = P.inCar ? dist(this.driving.car.x, this.driving.car.z, x, z) : dist(P.x, P.z, x, z);
-      if (d < r) P.takeDamage(110 * (1 - d / r) * (P.inCar ? 0.8 : 1), x, z);   // v10.9: the tough car shields him (was x1.5)
+      if (d < r) P.takeDamage(110 * (1 - d / r) * (P.inCar ? 0.8 : 1), x, z, 'blast');   // v10.9: the tough car shields him (was x1.5)
     }
     for (const h of this.humans()) {
       if (h.dead) continue;
@@ -540,7 +540,7 @@ class Game {
   // Something picked up: the PICK UP button (guns), or walked over (scopes, ammo, first aid).
   collect(pk) {
     const P = this.player, t = pk.type;
-    if (t === 'health') { P.health = P.maxHealth; this.hud.popup('+HEALTH', 'bonus'); }
+    if (t === 'health') { P.health = Math.min(P.maxHealth, P.health + P.maxHealth * 0.5); this.hud.popup('MEDICAL KIT +50% HEALTH', 'bonus'); }   // v13.1
     else if (t === 'ammo') {
       for (const id of P.owned) P.ammo[id].reserve += Math.round(WEAPONS[id].mag * 2);
       P.bombs = Math.min(9, (P.bombs || 0) + 1); this.hud.setBombs(P.bombs); this.hud.popup('+AMMO +1 BOMB', 'bonus');

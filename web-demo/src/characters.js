@@ -115,6 +115,12 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 // v13: where Vikram's head is (main.js sets it every frame): people close by turn their heads to look at him.
 export const LOOK = { x: 0, y: 0, z: 0, on: false };
+// v13.1 neck limits (Vikram and every person): the head turns at most 60 deg left/right and about 30 deg up/down from the
+// chest, eases with a top speed (no snapping), and comes back to straight when the target goes behind the shoulder
+// (people standing about turn their whole body slowly instead - ambient.js). A last check measures where the face really
+// points (animation + look + aim twist together) and pulls it back inside 60 deg, so no neck ever twists like an owl.
+export const NECK = { yaw: 1.047, pitch: 0.4, behind: 1.75, speed: 3.2 };
+const HEAD_FWD = new Map();   // model id -> which way the head bone faces (from the model's T-pose)
 
 // v13: outfit colours. Every crowd body comes in 4 looks - as made + 3 recoloured outfits - so the 17 bodies
 // give 68 different people. Only the clothes change: skin (warm, medium-saturated colours) is left alone.
@@ -336,37 +342,85 @@ export class CharacterRig {
   poseLife(dt) {
     const b = this.bones;
     if (!b.Head || !b.Neck) return;
-    let wantYaw = 0, wantPitch = 0, seen = false;
+    let want = null, wantPitch = 0, seen = false;
     this.root.getWorldPosition(_v3);
-    const bodyYaw = this.root.parent && this.root.parent.isScene ? this.root.rotation.y : yawOf(this.root.getWorldQuaternion(_q3));
+    const rootYaw = this.root.parent && this.root.parent.isScene ? this.root.rotation.y : yawOf(this.root.getWorldQuaternion(_q3));
+    // v13.1: where the chest and the head point right now (from the animation) - the neck turns from the chest.
+    const ax = this.headAxes();
+    let chestYaw = rootYaw + (this.twist || 0), clipYaw = 0;
+    if (ax) { chestYaw = boneYaw(b.Neck.parent, ax.chest, chestYaw); clipYaw = angleDiff(chestYaw, boneYaw(b.Head, ax.head, chestYaw)); }
+    this.lookBehind = false;
     if (LOOK.on) {
       const dx = LOOK.x - _v3.x, dz = LOOK.z - _v3.z, d = Math.hypot(dx, dz);
       if (d > 0.6 && d < 7.5) {
-        const rel = angleDiff(bodyYaw, Math.atan2(dx, dz));
-        if (Math.abs(rel) < 1.9) { seen = true; wantYaw = clamp(rel, -1.15, 1.15); wantPitch = clamp(Math.atan2(LOOK.y - (_v3.y + 1.6), d), -0.45, 0.35); }
+        const rel = angleDiff(chestYaw, Math.atan2(dx, dz));
+        if (Math.abs(rel) < NECK.behind + (this.lookSeen ? 0.2 : 0)) {
+          seen = true; want = clamp(rel, -NECK.yaw, NECK.yaw);
+          wantPitch = clamp(Math.atan2(LOOK.y - (_v3.y + 1.6), d), -NECK.pitch, NECK.pitch);
+        } else this.lookBehind = d < 4.5;   // behind me: the head goes back to straight (and idle people turn round slowly)
       }
     }
+    this.lookSeen = seen;
     if (!seen) {
       this.glanceT -= dt;
       if (this.glanceT <= 0) { this.glanceT = 2.5 + Math.random() * 5; this.glance = Math.random() < 0.45 ? 0 : (Math.random() - 0.5) * 1.5; }
-      if (this.aimW < 0.01) wantYaw = this.glance;
+      if (this.glance && this.aimW < 0.01 && this.gesture !== 'look' && this.gesture !== 'dance') want = this.glance;
     }
-    const k = Math.min(1, dt * 4);
-    this.lookYaw += (wantYaw - this.lookYaw) * k; this.lookPitch += (wantPitch - this.lookPitch) * k;
+    // Ease towards the target (with a top speed: no snapping). Weight 0 = leave the animation's own head alone.
+    const k = Math.min(1, dt * 4), top = NECK.speed * Math.max(dt, 1 / 120);
+    const tgt = want === null ? clamp(clipYaw, -NECK.yaw, NECK.yaw) : want;
+    this.lookYaw = clamp(this.lookYaw + clamp((tgt - this.lookYaw) * k, -top, top), -NECK.yaw, NECK.yaw);
+    this.lookPitch = clamp(this.lookPitch + clamp((wantPitch - this.lookPitch) * k, -top, top), -NECK.pitch, NECK.pitch);
+    this.lookW = clamp((this.lookW || 0) + (want === null ? -1 : 1) * dt * 2.5, 0, 1);
+    const turn = ax ? (this.lookYaw - clipYaw) * this.lookW : this.lookYaw;
     const flinch = this.flinchT > 0;
-    if (Math.abs(this.lookYaw) < 0.015 && Math.abs(this.lookPitch) < 0.015 && !flinch) return;
-    this.root.updateMatrixWorld(true);
-    const left = _v4.set(Math.cos(bodyYaw), 0, -Math.sin(bodyYaw));
-    if (Math.abs(this.lookYaw) >= 0.015) { rotateWorld(b.Neck, UP, this.lookYaw * 0.35); rotateWorld(b.Head, UP, this.lookYaw * 0.65); }
-    if (Math.abs(this.lookPitch) >= 0.015) rotateWorld(b.Head, left, -this.lookPitch);
-    if (flinch) {
-      this.flinchT -= dt;
-      const s = Math.sin(Math.PI * (1 - Math.max(0, this.flinchT) / 0.42)) * 0.34 * this.flinchK;
-      const axis = _v4.set(this.flinchZ, 0, -this.flinchX);
-      if (b.Spine) rotateWorld(b.Spine, axis, s * 0.45);
-      if (b.Spine2) rotateWorld(b.Spine2, axis, s * 0.35);
-      rotateWorld(b.Head, axis, s * 0.45);
+    if (Math.abs(turn) >= 0.01 || Math.abs(this.lookPitch) >= 0.015 || flinch) {
+      this.root.updateMatrixWorld(true);
+      const left = _v4.set(Math.cos(chestYaw), 0, -Math.sin(chestYaw));
+      if (Math.abs(turn) >= 0.01) { rotateWorld(b.Neck, UP, turn * 0.35); rotateWorld(b.Head, UP, turn * 0.65); }
+      if (Math.abs(this.lookPitch) >= 0.015) rotateWorld(b.Head, left, -this.lookPitch);
+      if (flinch) {
+        this.flinchT -= dt;
+        const s = Math.sin(Math.PI * (1 - Math.max(0, this.flinchT) / 0.42)) * 0.34 * this.flinchK;
+        const axis = _v4.set(this.flinchZ, 0, -this.flinchX);
+        if (b.Spine) rotateWorld(b.Spine, axis, s * 0.45);
+        if (b.Spine2) rotateWorld(b.Spine2, axis, s * 0.35);
+        rotateWorld(b.Head, axis, s * 0.3);
+      }
     }
+    if (ax) this.neckGuard(ax, chestYaw);
+  }
+
+  // v13.1: which way the head and chest bones face, from the model's bind pose (T-pose: head straight) - once per model.
+  headAxes() {
+    let v = HEAD_FWD.get(this.id);
+    if (v !== undefined) return v;
+    v = null;
+    try {
+      const sm = this.meshes.find((m) => m.isSkinnedMesh);
+      const axis = (bone) => {
+        const i = sm.skeleton.bones.indexOf(bone);
+        if (i < 0) return null;
+        const q = new THREE.Quaternion();
+        sm.skeleton.boneInverses[i].clone().invert().decompose(_v, q, _v4);
+        this.root.updateMatrixWorld(true);
+        const qm = this.root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(sm.parent.getWorldQuaternion(_q));
+        return new THREE.Vector3(0, 0, 1).applyQuaternion(qm.invert()).applyQuaternion(q.invert()).normalize();
+      };
+      const head = sm && axis(this.bones.Head), chest = sm && this.bones.Neck.parent && axis(this.bones.Neck.parent);
+      if (head && chest) v = { head, chest };
+    } catch (e) { v = null; }
+    HEAD_FWD.set(this.id, v);
+    return v;
+  }
+
+  // v13.1 last check: where does the face really point (animation + look + flinch together)? Keep it within 60 deg of the chest.
+  neckGuard(ax, chestYaw) {
+    chestYaw = boneYaw(this.bones.Neck.parent, ax.chest, chestYaw);
+    const yaw = angleDiff(chestYaw, boneYaw(this.bones.Head, ax.head, chestYaw)), lim = NECK.yaw + 0.02;
+    if (Math.abs(yaw) > lim) { rotateWorld(this.bones.Head, UP, clamp(yaw, -lim, lim) - yaw); this.neckFix = (this.neckFix || 0) + 1; }
+    this.neckYaw = clamp(yaw, -lim, lim);   // (tests read these)
+    this.neckRaw = yaw;
   }
 
   // Crouched walking (bent knees, leaning forward) and upper-body twist (aiming while strafing).
@@ -420,6 +474,12 @@ export class CharacterRig {
 }
 
 // Rotate a bone around an axis given in world space.
+// v13.1: the left/right direction a bone faces in the world (axis = its forward in bone space); fallback when it points straight up/down.
+function boneYaw(bone, axis, fallback) {
+  const f = _v2.copy(axis).applyQuaternion(bone.getWorldQuaternion(_q));
+  return Math.abs(f.y) > 0.92 ? fallback : Math.atan2(f.x, f.z);
+}
+
 function rotateWorld(bone, axis, angle) {
   bone.getWorldQuaternion(_q);
   _q2.setFromAxisAngle(axis, angle).multiply(_q);

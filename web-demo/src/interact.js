@@ -247,7 +247,7 @@ export class Interact {
     const g = this.game, P = g.player;
     this.cooldown = 1;
     if (p.shop) { g.interiors.buy(p); return; }
-    const price = p.vendor === 'chai' ? 20 : 30, heal = p.vendor === 'chai' ? 25 : 40;
+    const price = p.vendor === 'chai' ? 20 : 30, heal = 30;   // v13.1: street food +30% health
     if (g.save.coins < price) { this.sayL(p, 'payFirst', ['Pehle paise lao!']); return; }
     g.save.coins -= price;
     if (g.voice) g.voice.sayLine('VIKRAM', p.vendor === 'chai' ? 'chai' : 'fruit', [p.vendor === 'chai' ? 'Bhaiya, ek cutting chai.' : 'Ek aam dena, bhaiya.'], { queue: true });
