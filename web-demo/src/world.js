@@ -177,7 +177,7 @@ export class World {
   addTempSolid(x0, z0, x1, z1, h, opts = {}) {
     let b = this.freeSolids.pop();
     if (!b) { b = { i: this.buildings.length }; this.buildings.push(b); }
-    Object.assign(b, { x0, z0, x1, z1, h, nosight: !!opts.nosight, carOnly: !!opts.carOnly, off: false, stamp: 0 });
+    Object.assign(b, { x0, z0, x1, z1, h, y0: opts.y0 ?? 0, nosight: !!opts.nosight, carOnly: !!opts.carOnly, off: false, stamp: 0 });
     this.register('b', b.i, x0 - 1, z0 - 1, x1 + 1, z1 + 1);
     return b;
   }
@@ -432,6 +432,7 @@ export class World {
     const solid = this.addSolid(x0, z0, x1, z1, top - FOOT_TOP);
     solid.roofY = (style.deco ? top + 1.2 : top + 0.06) + this.yOff;   // v11.2: where his feet go on the roof (deco buildings: on the white crown)
     if (!this.yOff) this.doors.push({ ...door, id: this.doors.length, kind: 'shop', sign: signIdx, x0, z0, x1, z1, top, solid, ceil: 3.5 });
+    else (this.townDoors ||= []).push({ ...door, y: this.yOff, solid });   // v13.1: hill-town doors open into rooms13.js buildings
   }
 
   // v9.7 beauty pass: real depth on the street fronts - concrete sunshades (chajjas) over the windows,
@@ -520,6 +521,7 @@ export class World {
       const solid = this.addSolid(tx0, tz0, tx1, tz1, h);
       solid.roofY = FOOT_TOP + h + 0.8 + this.yOff;   // v11.2: the tower's roof slab
       if (!this.yOff) this.doors.push({ ...door, id: this.doors.length, kind: 'tower', sign: -1, x0: tx0, z0: tz0, x1: tx1, z1: tz1, top: FOOT_TOP + h, solid, ceil: 4.6 });
+      else (this.townDoors ||= []).push({ ...door, y: this.yOff, solid });
     }
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     this.fountain(cx, cz, 4);
@@ -885,6 +887,7 @@ export class World {
   // ---------- Collision helpers ----------
   groundAt(x, z, y) {
     if (x < NAVAPUR.x0 || x > NAVAPUR.x1 || z < NAVAPUR.z0 || z > NAVAPUR.z1) {
+      if (x > 2000 && this.pocketAt) { const p = this.pocketAt(x, z); if (p !== null) return p; }   // v13.1: inside a building (rooms13.js)
       // v12: outside Navapur - bridge decks, town footpaths, else the land itself.
       const T = this.terrain, dk = T.deck(x, z, y);
       if (dk !== null) return dk;
@@ -915,7 +918,7 @@ export class World {
   }
 
   // v12: the water level here (sea, or the lake up on the plateau).
-  waterAt(x, z) { return this.terrain.water(x, z); }
+  waterAt(x, z) { return x > 2000 && this.pocketAt && this.pocketAt(x, z) !== null ? -50 : this.terrain.water(x, z); }
   isDeepWater(x, z, y) { return this.groundAt(x, z, y) < this.waterAt(x, z) - 0.32; }
   // People cannot walk into deep water: they are pushed back up the slope to the shore.
   keepDry(obj, y) {

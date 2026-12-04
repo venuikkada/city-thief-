@@ -1,4 +1,4 @@
-// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version 8583b2ed97.
+// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version a6199ffe92.
 // v13: each file has a hash of its contents - an update downloads only the files that changed.
 const CACHE = 'citythief-files';
 const FILES = {
@@ -151,16 +151,16 @@ const FILES = {
   "./src/geo.js": "8f17290100",
   "./src/hard11.js": "62dc84457e",
   "./src/heligun.js": "8483fb95c2",
-  "./src/hud.js": "5977c594e4",
+  "./src/hud.js": "5bf4a7d42b",
   "./src/i18n.js": "d1654dff48",
-  "./src/interact.js": "b3eff782cc",
-  "./src/interiors.js": "8f0caedecc",
+  "./src/interact.js": "5982dbc141",
+  "./src/interiors.js": "bc583311c1",
   "./src/jobs.js": "e70d9cf745",
   "./src/kit11.js": "36e492b73a",
-  "./src/landmarks.js": "2333de6f52",
+  "./src/landmarks.js": "08ff9e18c5",
   "./src/layout.js": "b7e2ee976f",
   "./src/loot.js": "ced5d86117",
-  "./src/main.js": "25a6ace36f",
+  "./src/main.js": "e68e04c31d",
   "./src/mcars.js": "f7cf6261d1",
   "./src/mela.js": "600c2fc23d",
   "./src/mesh.js": "18b4f7c5a8",
@@ -173,7 +173,7 @@ const FILES = {
   "./src/photo.js": "b39e25f0ab",
   "./src/places.js": "ff985b1699",
   "./src/platforms.js": "39d3e53cea",
-  "./src/player.js": "a3984223f7",
+  "./src/player.js": "5c1c12f0cb",
   "./src/police.js": "fa7ebb9e73",
   "./src/props11.js": "457a9c8517",
   "./src/races.js": "e3930b3475",
@@ -181,6 +181,7 @@ const FILES = {
   "./src/railway.js": "158fefbe1b",
   "./src/regions.js": "4890c9b2c9",
   "./src/rewards.js": "655b7585e9",
+  "./src/rooms13.js": "50c900a7d9",
   "./src/setpieces.js": "ce872cdf59",
   "./src/sfxlist.js": "de1ccac99a",
   "./src/shops12.js": "187c4a09c9",
@@ -208,7 +209,7 @@ const FILES = {
   "./src/vehicles.js": "fbc67ba314",
   "./src/voice.js": "8183aa9d47",
   "./src/weapons.js": "5aabaaf7e4",
-  "./src/world.js": "8db9701e97"
+  "./src/world.js": "bc07c7eb99"
   };
 const scope = () => new URL(self.registration.scope);
 const keyOf = (p) => new URL(p, scope()).href + '?h=' + FILES[p];

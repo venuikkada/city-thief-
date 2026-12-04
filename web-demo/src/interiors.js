@@ -616,6 +616,17 @@ export class Interiors {
       for (const id of P.owned) P.ammo[id].reserve += Math.round(WEAPONS[id].mag * 4);
       P.bombs = Math.min(15, (P.bombs || 0) + 4); g.hud.setBombs(P.bombs);
       msg = 'AMMO +4 MAGAZINES +4 SUTLI BOMBS'; g.audio.reload();
+    } else if (b.fx === 'full') {   // v13.1: hospital treatment
+      if (P.health >= (P.maxHealth || 100)) { ia.sayL(p, 'fit', ['Aap to ekdum fit ho!']); return; }
+      P.health = P.maxHealth || 100; msg = 'TREATED: FULL HEALTH';
+    } else if (b.fx === 'crowbar') {   // v13.1: opens locked doors
+      if (g.save.crowbar) { ia.sayL(p, 'haveIt', ['Aapke paas pehle se hai, bhai!']); return; }
+      g.save.crowbar = true; msg = 'CROWBAR: OPENS LOCKED DOORS';
+    } else if (b.fx === 'rest') {   // v13.1: hotel room - rest and save
+      if (D.stars) { ia.sayL(p, 'noRoom', ['Police aapko dhoondh rahi hai - room nahi milega!'], 'angry'); return; }
+      P.health = P.maxHealth || 100; msg = 'RESTED + GAME SAVED';
+    } else if (b.fx === 'movie') {   // v13.1: cinema ticket
+      P.health = Math.min(P.maxHealth || 100, P.health + 30); msg = 'GREAT MOVIE!  +30 HEALTH';
     } else if (b.fx === 'sim') {
       if (!D.stars) { ia.sayL(p, 'noSim', ['Police aapke peeche nahi hai, SIM ka kya karoge?']); return; }
       D.lower(); msg = D.stars ? 'NEW SIM: POLICE LOST YOUR PHONE  -1 STAR' : 'NEW SIM: THE POLICE LOST YOU';   // (v10: it really takes a star off now)
@@ -626,6 +637,7 @@ export class Interiors {
       else msg = D.stars ? 'NEW LOOK (they are still watching you!)' : 'NEW LOOK';
     }
     g.save.coins -= b.price;
+    if (b.fx === 'rest' && g.saveNow) g.saveNow();
     if (g.voice) g.voice.sayLine('VIKRAM', 'buy', ['Ek dena, bhaiya.', 'Yeh wala, please.', 'Pack kar do.'], { queue: true });
     ia.sayL(p, 'sold', ['Yeh lijiye!', 'Dhanyavaad, phir aana!', 'Bilkul, sir!'], 'happy');
     g.hud.popup(`${msg}  -₹${b.price}`, 'bonus');
@@ -684,7 +696,7 @@ export class Interiors {
     if (this.t > 0) return;
     this.t = 0.25;
     this.current = this.open.find((it) => P.y < FOOT_TOP + it.D.ceil && P.x > it.room.x0 && P.x < it.room.x1 && P.z > it.room.z0 && P.z < it.room.z1) || null;   // (up on its roof is not inside)
-    g_indoors(g, !!this.current && !P.inCar);
+    g_indoors(g, (!!this.current || !!(g.rooms && g.rooms.inside)) && !P.inCar);
     // Close far buildings (all of them when driving, except the one he is in).
     for (const it of [...this.open]) {
       if (it === this.current) continue;
@@ -695,7 +707,7 @@ export class Interiors {
     // Open the nearest closed building (one per tick: no big pause).
     let best = null, bd = OPEN_DIST;
     for (const D of this.doors) {
-      if (D.openIt) continue;
+      if (D.openIt || D.pocket) continue;   // (v13.1: a door that leads into a rooms13.js building)
       const dx = D.x - P.x, dz = D.z - P.z;
       if (Math.abs(dx) > bd || Math.abs(dz) > bd) continue;
       const d = Math.hypot(dx, dz);

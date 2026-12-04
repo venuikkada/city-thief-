@@ -556,7 +556,7 @@ export class Hud {
     }
 
     // Context buttons.
-    const canEnter = !P.inCar && !P.dead && g.mode === 'play' && !!g.driving.nearestCar(P.x, P.z);
+    const canEnter = !P.inCar && !P.dead && g.mode === 'play' && (!!(g.rooms && g.rooms.near) || !!g.driving.nearestCar(P.x, P.z));
     E.enter.classList.toggle('hidden', !canEnter);
     // PICK UP shows what it is (the gun's name).
     const pk = !P.inCar && !P.dead ? g.pickups.near(P.x, P.z) : null;
@@ -863,6 +863,7 @@ export class Hud {
     for (const H of PLACES.helipads) icon(H.x, H.z, '#3b4a5c', 'H', 8);
     for (const A of PLACES.airstrips) icon((A.x0 + A.x1) / 2, A.z, '#3b4a5c', '\u2708', 9);
     if (g.side) g.side.mapIcons(icon, text, sc, X, Y);   // v12: jobs, races, jumps, shops, mela
+    if (g.rooms) g.rooms.mapIcons(icon, sc);   // v13.1: buildings you can enter
     for (const S of (g.places && g.places.list) || []) {
       const own = g.places.owns(S.id);
       icon(S.x, S.z, own ? '#2fbf66' : '#59606b', '\u2302', 11);

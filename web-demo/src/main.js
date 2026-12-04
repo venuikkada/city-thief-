@@ -34,6 +34,7 @@ import { PhotoMode } from './photo.js';
 import { WheelSystem, carLod, CAR_COLORS } from './vehicles.js';
 import { Interact } from './interact.js';
 import { Interiors } from './interiors.js';
+import { Rooms } from './rooms13.js';
 import { Cylinders, Bombs } from './stunts.js';
 import { HeliGuns } from './heligun.js';
 import { Ambience } from './ambience.js';
@@ -211,6 +212,8 @@ class Game {
     this.animals = new Animals(this);       // v13: street animals (made in code)
     this.fleet = new Fleet(this);           // v12: helicopters, planes, boats, tractors, bikes in fixed places + the ferry
     this.interiors = new Interiors(this);   // walk into any shop or office tower
+    this.rooms = new Rooms(this);           // v13.1: ENTER homes, police stations, hospitals, banks, forts, huts, caves...
+    this.saveNow = () => writeSave(this.save);
     this.cylinders = new Cylinders(this); this.cylinders.placeCity();   // red gas cylinders that blow up (v9.5)
     this.bombs = new Bombs(this);                                       // sutli bombs
     this.director = new Director(this, missionCar);                     // the city makes crazy things happen (v9.6)
@@ -636,6 +639,7 @@ class Game {
     if (this.side) this.side.reset();
     if (this.interact) this.interact.reset();
     if (this.interiors) this.interiors.closeAll();
+    if (this.rooms && this.rooms.inside) this.rooms.leave(false);
     if (this.cylinders) this.cylinders.reset();
     if (this.director) this.director.reset();
     if (this.bombs) this.bombs.clear();
@@ -1195,6 +1199,7 @@ class Game {
     if (this.driving.coast) this.driving.coast(dt);   // a car he bailed out of rolls on by itself
     this.rewards.update(dt);
     this.interiors.update(dt);
+    if (this.rooms) this.rooms.update(dt);
     this.spotLife.update(dt);
     this.recycleT = (this.recycleT || 0) - dt;
     if (this.recycleT <= 0) { this.recycleT = 0.5; this.recycle(); }
@@ -1280,7 +1285,8 @@ class Game {
       if (pressed && sp.onPress && !P.dead) { try { sp.onPress(this); } catch (e) { /* a button can never break the game */ } }
     }
     if (input.enterPressed && !P.dead) {
-      if (P.inCar) this.driving.exit();
+      if (!P.inCar && this.rooms && this.rooms.tryEnter()) { /* a door: in / out / up / unlock */ }
+      else if (P.inCar) this.driving.exit();
       else { const car = this.driving.nearestCar(P.x, P.z); if (car) this.driving.enter(car); }
     }
     // Silent takedown: behind an unaware guard.

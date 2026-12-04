@@ -579,7 +579,7 @@ export class Player {
     if (this.carrying) { this.climbMsg('You cannot climb while carrying that - put it down first'); return false; }
     const jt = this.grounded ? this.climbTarget() : (this.wallAhead() || this.wallNear(1.2));
     if (!jt) {
-      if (g.interiors && g.interiors.current) this.climbMsg('Not inside a shop - go out to climb its walls');
+      if ((g.interiors && g.interiors.current) || (g.rooms && g.rooms.inside)) this.climbMsg('Not inside a building - use the stairs, or go out to climb its walls');
       else this.climbMsg('Nothing to climb here - walk next to a wall or building (the CLIMB button turns yellow), then tap it');
       return false;
     }
@@ -590,7 +590,7 @@ export class Player {
   // What the CLIMB button would do here: a wall in front, a roof to leap to, or the nearest wall around (2.5 m).
   climbTarget() {
     const g = this.game, PL = g.platforms;
-    if (this.inCar || !PL || (g.interiors && g.interiors.current)) return null;
+    if (this.inCar || !PL || (g.interiors && g.interiors.current) || (g.rooms && g.rooms.inside)) return null;
     const A = this.plat;
     if (A && A.move) return null;
     return this.wallAhead(true) || (A && this.y > 1.5 ? this.leapAhead(A) : null) || this.wallNear(2.5);
@@ -659,7 +659,7 @@ export class Player {
   // What would JUMP do here? { kind: 'leap' | 'climb', ... } or null (a normal jump).
   jumpTarget() {
     const g = this.game, PL = g.platforms;
-    if (this.inCar || !PL || (g.interiors && g.interiors.current)) return null;
+    if (this.inCar || !PL || (g.interiors && g.interiors.current) || (g.rooms && g.rooms.inside)) return null;
     const A = this.plat;
     if (!(A && A.move)) { const c = this.wallAhead(); if (c) return c; }
     if (A && !A.move && this.y > 1.5) return this.leapAhead(A);
@@ -1206,6 +1206,7 @@ export class ThirdPersonCamera {
       if (P.grounded && P.speed > 3) py += Math.sin(((P.stepDist || 0) / (P.stride || 1)) * Math.PI * 2) * 0.022 * Math.min(1, P.speed / 5.9);
       const ab = Math.min(1, this.aimBlend * 1.8);   // aiming: the camera gets to his eye early
       wantDist = lerp(firing ? 2.6 : 3.4, 0.1, ab);
+      if (g.rooms && g.rooms.inside) wantDist = Math.min(wantDist, g.rooms.inside.T.small ? 2.1 : 2.7);   // v13.1: closer in rooms
       wantShoulder = lerp(firing ? 0.6 : 0.5, 0.06, ab);
       fovBase = lerp(P.sprinting && P.speed > 4.5 ? (P.armed ? 65 : 68) : 60, S0.fov, this.aimBlend) + this.fovKick * 0.5 * zf;
       this.fovKick = Math.max(0, this.fovKick - dt * 14);

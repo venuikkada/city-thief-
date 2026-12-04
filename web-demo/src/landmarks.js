@@ -196,7 +196,8 @@ function lighthouse(R) {
   R.glow(CYL, [3.5, 3.1, 2.2], x, top + 2.1, z, 1.6, 2.2, 1.6);             // the lamp room
   R.mesh(CONE, 0xc8202a, x, top + 4.0, z, 2.0, 1.8, 2.0);
   R.box(x + 7, y + 1.6, z + 5, 7, 3.2, 5, 0xf1ece0); R.mesh(PYRAMID, 0xa33b2a, x + 7, y + 3.9, z + 5, 5.2, 1.4, 4.2);
-  R.solid(x - 3, z - 3, x + 3, z + 3, y, H * 8 + 5);
+  R.solid(x - 3, z - 3, x + 3, z + 3, y, H * 8 + 0.4);   // v13.1: up to the gallery (the roof door of rooms13.js lets him out up there)
+  R.solid(x - 1.7, z - 1.7, x + 1.7, z + 1.7, y + H * 8 + 0.4, 4.6);   // the lamp room
   R.solid(x + 3.5, z + 2.5, x + 10.5, z + 7.5, y, 3.2);
   R.sign('lighthouse', x - 9, z + 6, 5, 0, 1);
   R.place(x, z, 'lighthouse', 'Sagarpet Lighthouse');

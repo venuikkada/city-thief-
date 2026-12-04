@@ -205,6 +205,7 @@ export class Interact {
     if (!seen) {
       const cash = pr.cash;
       g.rewards.addCash(cash, cash > 1000 ? 'JACKPOT WALLET' : 'PICKPOCKET', cash > 1000 ? 'combo' : 'cash');
+      if (g.rooms) g.rooms.pickKey(p);   // v13.1: sometimes a door key in the wallet
       g.rewards.addXP(cash > 1000 ? 25 : 6);
       g.audio.click();
       p.robbedT = 3 + Math.random() * 4;   // they notice a bit later
