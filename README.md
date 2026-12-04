@@ -216,6 +216,29 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   is Hindi/Telugu); a gamepad cannot move through menus (START pauses).
   Next: measure FPS on a real Rs 8,000-10,000 phone (Settings > SHOW FPS), gamepad menus, Hindi/Telugu story
   voices, swimming and shore waves, a Play Store release.
+- **v13.1: go inside buildings, helicopter fights, longer gunfights, Telugu and Hindi everywhere (created by Venu Brushwood):**
+  Buildings: 113 doors in Navapur, Sagarpet, Rajgarh and Kaala Dweep open into real rooms - houses, chai stalls,
+  kirana and general stores, dhabas, police stations, hospitals, temples, schools, a cinema, a mall, hotels, banks,
+  godowns, the fish market, garages, the fort hall, the lighthouse, smuggler sheds, beach huts and a cave. Stairs
+  go to every floor and a roof door leads out onto the roof. Shopkeepers sell (chai heals, the hospital refills
+  health for Rs 500), tills can be robbed, the bank vault and the police armoury open with a key (pickpocket
+  people) or a crowbar (garages), and the police follow you inside. Helicopter: a front gun and a gunner seat,
+  shoot down police helicopters, drop bombs from the air; enemy helicopters shoot back and yours smokes when
+  hurt. Health: a gunfight with 4 enemies lasts about 2 minutes, and health refills after the fight. Neck: heads
+  turn at most 60 degrees sideways and 30 up or down, smoothly. Subtitles: a small see-through strip at the
+  bottom, at most 2 lines, each speaker's name in its own colour, never over the buttons, mini-map or crosshair;
+  tap it to skip; Settings: on/off and size S/M/L. Telugu and Hindi: 650+ story lines, speaker names, tips,
+  building messages and menus, and the story lines are spoken in that language; the first launch uses the
+  phone's language. Sound: one audio manager - sound and music keep playing after the game is minimised and
+  wake up again on the first tap. More ammo: 6 bombs at the start (up to 15), 96 spare pistol rounds, ammo
+  boxes give 4 magazines and 2 bombs. Old saves, all 76 missions and money carry over.
+  Kept simple in v13.1: Ravi is not drawn inside the helicopter cabin; the gunner-seat autopilot flies a steady
+  circle; the police helicopter's gunner shoots only at your helicopter or plane; people inside buildings stand
+  on the ground floor; the insides of buildings are separate rooms behind the door (windows do not show the
+  street); the lighthouse gallery has no railing; Tamil, Kannada, Malayalam, Gujarati, Marathi, Bengali and
+  Odia work as in v13.0 (reminders and voices, story text in English); the action buttons (FIRE, AIM, JUMP ...),
+  the PC key list, mission-card blurbs, challenge names and rare system messages stay in English; mission step
+  texts use the short Telugu / Hindi step translations from v10.
 - **v11.5: HARD missions (5-12 minutes each, tense but fair):** every story mission is now a job in 3 acts,
   and each act can really be failed. ACT 1 THE PLAN: sneak in and take out the lookouts quietly (chapter 5+:
   CCTV cameras too); spotted = ALARM (more guards at the job, the police come sooner; chapter 5+: at once); the
