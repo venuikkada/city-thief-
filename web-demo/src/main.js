@@ -1458,7 +1458,7 @@ let loadTipI = Math.floor(Math.random() * LOAD_TIPS.length);
 const showLoadTip = () => { const e = $('load-tip'); if (e) e.textContent = '💡 ' + trLine(LOAD_TIPS[loadTipI++ % LOAD_TIPS.length]); };
 showLoadTip();
 const loadTipTimer = setInterval(showLoadTip, 3500);
-game.load((p) => { $('load-bar').style.width = Math.round(p * 100) + '%'; })
+game.load((p) => { const pc = Math.round(p * 100) + '%'; $('load-bar').style.width = pc; const e = $('load-pct'); if (e) e.textContent = pc; })
   .then(() => new Promise((ok) => setTimeout(ok, Math.max(0, 2500 - (performance.now() - openedAt)))))
   .then(() => { clearInterval(loadTipTimer); $('loading').classList.add('hidden'); game.goMenu(); })
   .catch((e) => { console.error(e); $('load-text').textContent = 'Could not load the game. Please check your internet and refresh.'; });
@@ -1746,7 +1746,7 @@ $('btn-skip').addEventListener('click', () => { if (game.intro) game.intro.skip(
 const SITE_URL = 'https://worldly-mediumturquoise-anteater-68.hostingersite.com';
 const PLAY_URL = /^https?:$/.test(location.protocol) && !/appassets|localhost/.test(location.host) ? location.origin : SITE_URL;
 const waLink = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
-$('btn-feedback').href = waLink(`CITY THIEF feedback (v13.1)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
+$('btn-feedback').href = waLink(`CITY THIEF feedback (v13.2)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
 $('btn-share').href = waLink(`Play CITY THIEF - a free 3D Indian crime game by Venu Brushwood. 76 missions, police chases, walk into any shop. No download needed: ${PLAY_URL}`);
 
 // ---------- App: install, full screen, offline (v8) ----------

@@ -239,6 +239,19 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   Odia work as in v13.0 (reminders and voices, story text in English); the action buttons (FIRE, AIM, JUMP ...),
   the PC key list, mission-card blurbs, challenge names and rare system messages stay in English; mission step
   texts use the short Telugu / Hindi step translations from v10.
+- **v13.2: the police fight back at once, and a new opening (created by Venu Brushwood):**
+  Police: ramming, shooting or wrecking a police car or the police helicopter, or hitting a cop, now brings the
+  police straight away - no 2-3 minute wait - and during the breather after a fight it calls the backup at once.
+  A police radio line says so in all 10 languages, with a toast ("POLICE ATTACKED - THEY ARE COMING NOW!") in
+  English, Hindi and Telugu. A soft
+  bump (under about 22 km/h) is not an attack; other crimes still give 2-3 minutes before the police arrive.
+  Opening: the loading screen is new - the City Thief logo picture (the thief in his red-band hat, the city and
+  the moon, no letters) over a living night city: two layers of skyline drifting by with flickering windows,
+  a police helicopter sweeping its searchlight over the rooftops, searchlights from the street, red and blue
+  police glow, rain and mist. The title, version badge and "Created by Venu Brushwood" are real text in silver and
+  gold, with a glossy gold loading bar that shows the percent. It moves only while the game loads and stops after.
+  Known limits: the opening's city is a drawing (not the 3D city); phones that ask for less motion get a still
+  picture.
 - **v11.5: HARD missions (5-12 minutes each, tense but fair):** every story mission is now a job in 3 acts,
   and each act can really be failed. ACT 1 THE PLAN: sneak in and take out the lookouts quietly (chapter 5+:
   CCTV cameras too); spotted = ALARM (more guards at the job, the police come sooner; chapter 5+: at once); the

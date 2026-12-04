@@ -249,7 +249,7 @@
     <div class="lobby">
       <header class="lobby-top">
         <div class="brand">
-          <div class="logo"><span>CITY</span><span class="thief">THIEF</span><small class="ver" id="menu-ver">v13.1</small></div>
+          <div class="logo"><span>CITY</span><span class="thief">THIEF</span><small class="ver" id="menu-ver">v13.2</small></div>
           <p class="built-by credit">Created by <b>Venu Brushwood</b></p>
         </div>
         <div class="lobby-stats">
@@ -390,13 +390,143 @@
 
   <div id="rotate-hint">Turn your phone sideways to play</div>
   <div id="loading">
-    <div class="logo"><span>CITY</span><span class="thief">THIEF</span><small class="ver">v13.1</small></div>
-    <div class="built-by opening credit">Created by <b>Venu Brushwood</b></div>
-    <div id="load-track"><div id="load-bar"></div></div>
-    <div id="load-text">Loading Navapur...</div>
-    <div id="load-tip"></div>
+    <canvas id="op-sky" aria-hidden="true"></canvas>
+    <div class="op-stage">
+      <div class="op-emblem"><img src="assets/logo-emblem.webp" alt="" width="900" height="233" decoding="async"></div>
+      <div class="logo op-title"><span class="city">CITY</span><span class="thief">THIEF</span><small class="ver">v13.2</small></div>
+      <div class="built-by opening credit"><span class="by">Created by</span> <b>Venu Brushwood</b></div>
+      <div class="op-load"><div id="load-track"><div id="load-bar"></div></div><span id="load-pct">0%</span></div>
+      <div id="load-text">Loading Navapur...</div>
+      <div id="load-tip"></div>
+    </div>
   </div>
+  <script>
+  // v13.2 opening: a living night city behind the logo - two layers of skyline drifting by, lit windows that
+  // flicker, a police helicopter with its searchlight, ground searchlights, red/blue police glow and rain.
+  // Plain script (not the game bundle) so it moves from the first moment; it stops when the loading screen goes.
+  (function () {
+    var L = document.getElementById('loading'), C = document.getElementById('op-sky');
+    var X = C && C.getContext && C.getContext('2d');
+    if (!L || !X) return;
+    var still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var W, H, D, GY, far, mid, sky, ground, lights, stars, drops, seed, last = 0, T0 = performance.now();
+    function R() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+    // One strip of skyline, drawn once (repeats side by side while it drifts). Windows that flicker and antenna
+    // lights are kept in a list and drawn live on top.
+    function strip(w, h, lo, hi, col, lit, live) {
+      var c = document.createElement('canvas'); c.width = Math.ceil(w * D); c.height = Math.ceil(h * D);
+      var g = c.getContext('2d'); g.scale(D, D);
+      for (var x = 0; x < w;) {
+        var bw = 16 + R() * 44; if (w - x - bw < 18) bw = w - x;
+        var bh = h * (lo + R() * (hi - lo)), top = h - bh, k = R();
+        g.fillStyle = col; g.fillRect(x, top, bw + 0.6, bh);
+        if (k < 0.08) { g.beginPath(); g.arc(x + bw / 2, top, bw * 0.36, Math.PI, 0); g.fill(); g.fillRect(x + bw / 2 - 1, top - bw * 0.36 - 7, 2, 8); }
+        else if (k < 0.15) { g.beginPath(); g.moveTo(x + bw * 0.22, top); g.lineTo(x + bw / 2, top - bw * 0.85); g.lineTo(x + bw * 0.78, top); g.fill(); }
+        else if (k < 0.27) { g.fillRect(x + bw * 0.2, top - 7, bw * 0.32, 5); g.fillRect(x + bw * 0.24, top - 2, 1.5, 2); g.fillRect(x + bw * 0.46, top - 2, 1.5, 2); }
+        else if (k < 0.33 && live) { g.fillRect(x + bw * 0.6, top - 24, 1.5, 24); live.push({ x: x + bw * 0.6 + 0.75, y: top - 24, ant: 1, ph: R() * 6 }); }
+        if (lit) for (var wy = top + 5; wy < h - 4; wy += 7) for (var wx = x + 3; wx < x + bw - 4; wx += 6) {
+          var r = R();
+          if (r < lit) {
+            g.fillStyle = r < lit * 0.14 ? 'rgba(185,215,255,0.8)' : 'rgba(255,' + (185 + Math.floor(R() * 45)) + ',105,' + (0.4 + R() * 0.5).toFixed(2) + ')';
+            g.fillRect(wx, wy, 2.6, 3.4);
+          } else if (live && r > 0.985) live.push({ x: wx, y: wy, ph: R() * 6, sp: 0.4 + R() * 1.6 });
+        }
+        x += bw;
+      }
+      return c;
+    }
+    function size() {
+      W = window.innerWidth || 800; H = window.innerHeight || 450; D = Math.min(window.devicePixelRatio || 1, 1.5);
+      C.width = Math.round(W * D); C.height = Math.round(H * D); X.setTransform(D, 0, 0, D, 0, 0);
+      GY = H * 0.86; seed = 1977; lights = [];
+      var sw = Math.max(W, 900);
+      far = { c: strip(sw, H * 0.36, 0.2, 0.78, '#141a33', 0.06, null), w: sw, h: H * 0.36, v: 5 };
+      mid = { c: strip(sw, H * 0.44, 0.14, 0.72, '#090c17', 0.3, lights), w: sw, h: H * 0.44, v: 11 };
+      sky = X.createLinearGradient(0, 0, 0, GY);
+      sky.addColorStop(0, '#03050d'); sky.addColorStop(0.42, '#0a1230'); sky.addColorStop(0.72, '#1f1838'); sky.addColorStop(0.9, '#4a2b2c'); sky.addColorStop(1, '#5c3626');
+      ground = X.createLinearGradient(0, GY, 0, H); ground.addColorStop(0, '#0b0c14'); ground.addColorStop(1, '#030306');
+      stars = []; drops = [];
+      for (var i = 0; i < 70; i++) stars.push({ x: R() * W, y: R() * H * 0.55, s: R() < 0.2 ? 1.6 : 1, a: 0.25 + R() * 0.6, ph: R() * 6, sp: 0.6 + R() * 2 });
+      for (i = 0; i < 130; i++) drops.push({ x: R() * W * 1.2 - W * 0.1, y: R() * H, l: 10 + R() * 18, v: 650 + R() * 450, n: R() < 0.3 });
+    }
+    function glow(x, y, r, col) { var g = X.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); X.fillStyle = g; X.fillRect(x - r, y - r, r * 2, r * 2); }
+    function beam(x, y, ang, len, half, a) {
+      var tx = x + Math.sin(ang) * len, ty = y - Math.cos(ang) * len, g = X.createLinearGradient(x, y, tx, ty);
+      g.addColorStop(0, 'rgba(205,222,255,' + a + ')'); g.addColorStop(1, 'rgba(205,222,255,0)');
+      X.fillStyle = g; X.beginPath(); X.moveTo(x - 2, y); X.lineTo(x + Math.sin(ang - half) * len, y - Math.cos(ang - half) * len);
+      X.lineTo(x + Math.sin(ang + half) * len, y - Math.cos(ang + half) * len); X.lineTo(x + 2, y); X.fill();
+    }
+    function layer(o, t) {
+      var off = -((t * o.v) % o.w), y = GY - o.h;
+      for (var x = off; x < W; x += o.w) X.drawImage(o.c, x, y, o.w, o.h);
+      return off;
+    }
+    function frame(now) {
+      if (L.classList.contains('hidden')) { C.width = C.height = 1; window.removeEventListener('resize', onSize); return; }
+      if (!still) requestAnimationFrame(frame);
+      if (now - last < 32) return;
+      var dt = Math.min(0.1, (now - (last || now)) / 1000), t = (now - T0) / 1000, i, s;
+      last = now;
+      X.globalCompositeOperation = 'source-over';
+      X.fillStyle = sky; X.fillRect(0, 0, W, GY);
+      for (i = 0; i < stars.length; i++) { s = stars[i]; X.globalAlpha = s.a * (0.55 + 0.45 * Math.sin(t * s.sp + s.ph)); X.fillStyle = '#dfe8ff'; X.fillRect(s.x, s.y, s.s, s.s); }
+      X.globalAlpha = 1;
+      glow(W * 0.5, GY, Math.max(W, H) * 0.55, 'rgba(255,140,60,0.16)');            // the city's orange glow on the haze
+      layer(far, t);
+      X.globalCompositeOperation = 'lighter';
+      beam(W * 0.2, GY, Math.sin(t * 0.45) * 0.42 - 0.1, H * 1.1, 0.045, 0.13);
+      beam(W * 0.83, GY, Math.sin(t * 0.37 + 2) * 0.4 + 0.12, H * 1.1, 0.04, 0.11);
+      X.globalCompositeOperation = 'source-over';
+      var off = layer(mid, t);
+      for (i = 0; i < lights.length; i++) {                                           // flickering windows + antenna lights
+        s = lights[i];
+        for (var x = off; x < W; x += mid.w) {
+          var lx = x + s.x, ly = GY - mid.h + s.y;
+          if (lx < -4 || lx > W + 4) continue;
+          if (s.ant) { if (Math.sin(t * 3 + s.ph) > 0.6) { X.fillStyle = '#ff3b30'; X.fillRect(lx - 1.5, ly - 1.5, 3, 3); } }
+          else if (Math.sin(t * s.sp + s.ph) > 0.2) { X.fillStyle = 'rgba(255,214,120,0.85)'; X.fillRect(lx, ly, 2.6, 3.4); }
+        }
+      }
+      X.fillStyle = ground; X.fillRect(0, GY, W, H - GY);
+      // police helicopter crossing the sky, its searchlight sweeping the rooftops
+      var hx = (((t * 0.016 + 0.34) % 1.3) - 0.15) * W, hy = H * 0.13 + Math.sin(t * 0.8) * 5;
+      var sx = hx + 40 + Math.sin(t * 0.55) * W * 0.09, sy = GY - H * 0.1;
+      X.globalCompositeOperation = 'lighter';
+      var cg = X.createLinearGradient(hx, hy, sx, sy); cg.addColorStop(0, 'rgba(230,240,255,0.2)'); cg.addColorStop(1, 'rgba(230,240,255,0.05)');
+      X.fillStyle = cg; X.beginPath(); X.moveTo(hx - 2, hy + 4); X.lineTo(sx - 46, sy); X.lineTo(sx + 46, sy); X.lineTo(hx + 2, hy + 4); X.fill();
+      X.save(); X.translate(sx, sy); X.scale(1, 0.32); glow(0, 0, 54, 'rgba(235,242,255,0.38)'); X.restore();
+      X.globalCompositeOperation = 'source-over';
+      X.fillStyle = '#04060b';
+      X.beginPath(); X.ellipse(hx, hy, 15, 6, 0, 0, Math.PI * 2); X.fill();
+      X.fillRect(hx - 32, hy - 2, 20, 3); X.fillRect(hx - 34, hy - 6, 3, 7); X.fillRect(hx - 6, hy + 7, 16, 1.5);
+      X.globalAlpha = 0.5 + 0.3 * Math.sin(t * 40); X.fillRect(hx - 24, hy - 9, 48, 1.4); X.globalAlpha = 1;
+      if ((t * 1.3) % 1 < 0.18) { X.fillStyle = '#ff3b30'; X.fillRect(hx - 34, hy - 7, 3, 3); }
+      if ((t * 1.3 + 0.5) % 1 < 0.08) { X.fillStyle = '#ffffff'; X.fillRect(hx + 13, hy - 1, 3, 3); }
+      // mist on the street and the police lights (soft, slow red-blue pulses)
+      var mg = X.createLinearGradient(0, GY - H * 0.08, 0, GY + H * 0.05);
+      mg.addColorStop(0, 'rgba(150,160,200,0)'); mg.addColorStop(0.6, 'rgba(150,160,200,0.1)'); mg.addColorStop(1, 'rgba(150,160,200,0)');
+      X.fillStyle = mg; X.fillRect(0, GY - H * 0.08, W, H * 0.13);
+      X.globalCompositeOperation = 'lighter';
+      var p = (t * 1.1) % 1, pul = function (c) { var d = (p - c) / 0.06; return Math.exp(-d * d); };
+      var red = 0.15 + 0.85 * Math.max(pul(0.05), pul(0.2)), blue = 0.15 + 0.85 * Math.max(pul(0.55), pul(0.7));
+      glow(W * 0.12, H * 0.97, H * 0.62, 'rgba(255,40,55,' + (0.6 * red).toFixed(3) + ')');
+      glow(W * 0.88, H * 0.97, H * 0.62, 'rgba(45,110,255,' + (0.68 * blue).toFixed(3) + ')');
+      // rain
+      X.strokeStyle = 'rgba(175,195,255,0.16)'; X.lineWidth = 1; X.beginPath();
+      for (i = 0; i < drops.length; i++) {
+        s = drops[i]; s.y += s.v * dt; s.x += s.v * dt * 0.2;
+        if (s.y > H) { s.y = -s.l - R() * 40; s.x = R() * W * 1.2 - W * 0.15; }
+        X.moveTo(s.x, s.y); X.lineTo(s.x + s.l * 0.2, s.y + s.l);
+      }
+      X.stroke();
+      X.globalCompositeOperation = 'source-over';
+    }
+    var onSize = function () { size(); last = 0; if (still) requestAnimationFrame(frame); };
+    size(); window.addEventListener('resize', onSize);
+    requestAnimationFrame(frame);
+  })();
+  </script>
 
-  <script type="module" src="src/main.js?v=13.1"></script>
+  <script type="module" src="src/main.js?v=13.2"></script>
 </body>
 </html>
