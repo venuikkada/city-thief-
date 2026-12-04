@@ -250,6 +250,8 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   a police helicopter sweeping its searchlight over the rooftops, searchlights from the street, red and blue
   police glow, rain and mist. The title, version badge and "Created by Venu Brushwood" are real text in silver and
   gold, with a glossy gold loading bar that shows the percent. It moves only while the game loads and stops after.
+  App icon: the same thief logo (hat, red band, moon - no letters) is now the icon on the phone's home screen
+  (APK and "Add to Home screen"), in the browser tab and on the Windows app.
   Known limits: the opening's city is a drawing (not the 3D city); phones that ask for less motion get a still
   picture.
 - **v11.5: HARD missions (5-12 minutes each, tense but fair):** every story mission is now a job in 3 acts,

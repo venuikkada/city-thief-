@@ -1,12 +1,13 @@
-// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version 87cf58b53a.
+// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version 885d6b7a5d.
 // v13: each file has a hash of its contents - an update downloads only the files that changed.
 const CACHE = 'citythief-files';
 const FILES = {
   "./assets/CREDITS.txt": "2be31bd0f5",
-  "./assets/icons/icon-180.png": "f9381de3fd",
-  "./assets/icons/icon-192.png": "e6a505c83f",
-  "./assets/icons/icon-32.png": "d9d0d2d9b8",
-  "./assets/icons/icon-512.png": "0f859e4b65",
+  "./assets/icons/icon-180.png": "87a75a1cc6",
+  "./assets/icons/icon-192.png": "ef387a7e23",
+  "./assets/icons/icon-32.png": "14da577cbc",
+  "./assets/icons/icon-512.png": "3f567a6aa6",
+  "./assets/icons/icon-maskable-512.png": "6699efff51",
   "./assets/logo-emblem.webp": "7dd1a76048",
   "./assets/people/anim_f.glb": "22b29c8052",
   "./assets/people/anim_m.glb": "cdd1fa8139",
@@ -130,7 +131,7 @@ const FILES = {
   "./js/vendor/addons/utils/BufferGeometryUtils.js": "75fd8f4da9",
   "./js/vendor/addons/utils/SkeletonUtils.js": "7d6e9193ba",
   "./js/vendor/three.module.min.js": "2992ecd75d",
-  "./manifest.webmanifest": "0e5f9e0e74",
+  "./manifest.webmanifest": "c0ceb5fa32",
   "./src/acts.js": "55b455c647",
   "./src/ambience.js": "dd044b992e",
   "./src/ambient.js": "76f91626ed",

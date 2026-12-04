@@ -2,7 +2,7 @@
 <!-- City Thief for Android: the game runs inside the app (offline), full screen, landscape. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.venubrushwood.citythief"
-    android:versionCode="39"
+    android:versionCode="40"
     android:versionName="13.2">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
