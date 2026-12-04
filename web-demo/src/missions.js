@@ -16,6 +16,7 @@ export { dailyInfo, todayKey, DAILY_ID, DAILY_UNLOCK };
 import { part, mergeParts, BOX, vertexColorGlow } from './mesh.js';
 import { FOOT_TOP } from './world.js';
 import { dist, yawOf, pick } from './util.js';
+import { POLICE_CAP } from './police.js';   // v13.3: at most 20 police at once
 
 const SAVE_KEY = 'cityThief.save.v1';
 
@@ -97,6 +98,7 @@ function gang(g, m, list, opts = {}) {
 }
 function police(g, m, list, opts = {}) {
   for (const [x, z] of list) {
+    if (g.dispatch.force() >= POLICE_CAP) break;   // v13.3 (the player asked): never more than 20 police at once
     const o = g.spawnOfficer(x, z, yawOf(g.player.x - x, g.player.z - z), null, { marker: true, ...opts });
     o.forceHostile = true; o.missionTarget = true; m.track(o);
     if (opts.group) m.vars[opts.group + 'N'] = (m.vars[opts.group + 'N'] || 0) + 1;

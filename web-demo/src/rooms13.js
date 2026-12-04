@@ -611,8 +611,7 @@ export class Rooms {
         const cash = 15000 + Math.floor(Math.random() * 20) * 500;
         for (let i = 0; i < 3; i++) g.pickups.spawn('cash', OX + L.x + i * 1.5, OZ + L.z, { value: Math.round(cash / 3) });
         g.hud.showBig('VAULT OPEN!', '#ffc531', 1.6);
-        g.dispatch.setStars(Math.max(3, g.dispatch.stars), g.player.x, g.player.z);
-        g.hud.toast('The vault alarm is ringing - grab the cash and run!', 2.6);
+        if (g.dispatch.crimeStars(3, g.player.x, g.player.z)) g.hud.toast('The vault alarm is ringing - grab the cash and run!', 2.6);
       } else g.pickups.spawn(L.type, OX + L.x, OZ + L.z);
     }
     if (kind === 'armoury') { g.hud.showBig('ARMOURY OPEN!', '#ffc531', 1.4); if (I.T.who === 'police') g.dispatch.setStars(Math.max(2, g.dispatch.stars), g.player.x, g.player.z); }

@@ -126,7 +126,7 @@ export class Director {
   tick_van() {
     const g = this.g, P = g.player, e = this.ev, v = e.van;
     g.pins = [{ x: v.x, z: v.z, color: '#ffc531' }];
-    if (!e.hit && v.health < 260) { e.hit = true; if (g.dispatch.stars < 1) g.dispatch.setStars(1, v.x, v.z); }
+    if (!e.hit && v.health < 260) { e.hit = true; g.dispatch.crimeStars(1, v.x, v.z); }
     if (v.wrecked || v.exploded) {
       for (let k = 0; k < 4; k++) g.pickups.spawn('cash', v.x + (Math.random() - 0.5) * 5, v.z + (Math.random() - 0.5) * 5, { value: 400 });
       g.hud.showBig('GOLD!', '#ffc531', 1.6);

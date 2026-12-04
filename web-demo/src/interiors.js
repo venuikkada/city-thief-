@@ -669,8 +669,7 @@ export class Interiors {
     });
     this.later(3.6, () => {
       p.handsUp = false;
-      if (g.dispatch.stars < 2) g.dispatch.setStars(2, P.x, P.z);
-      g.hud.toast('SHOP ALARM! The police are coming - inside too!');
+      if (g.dispatch.crimeStars(2, P.x, P.z)) g.hud.toast('SHOP ALARM! The police are coming - inside too!');   // v13.3: not in a mission's act 1
       g.alarm(P.x, P.z, 30);
       g.emit('robShop', { shop: it.S.name, cash });
     });

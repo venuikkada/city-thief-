@@ -255,12 +255,13 @@ class Game {
     };
     this.dispatch.onEscaped = () => this.hud.showBig('YOU LOST THE POLICE', '#4dff66', 2.5);
     this.dispatch.onMessage = (t) => this.hud.toast(t);
-    // He beat the cops who came for him: 4 minutes without police (v10.1), then a bigger backup (v9.4).
+    // He beat the cops who came for him: 4 minutes without police (v10.1), then the backup (v13.3: free roam only -
+    // in a story mission the police pull back instead, and it is the same stars, at most 20 police).
     this.dispatch.onLull = (on, quiet) => {
       if (on) {
         this.hud.showBig('POLICE DOWN! BACKUP COMING', '#ffb020', 2.4);
-        this.hud.toast('Finish the mission before the police backup arrives!');
-        this.voice.sayLine('VIKRAM', 'lull', ['They will be back with more. Chalo, finish it fast!'], { prio: 2 });
+        this.hud.toast('The police regroup - get away before the backup comes!');
+        this.voice.sayLine('VIKRAM', 'lull', ['They will be back. Chalo, time to disappear!'], { prio: 2 });
       } else if (!quiet && !this.player.dead) {
         this.hud.showBig('POLICE BACKUP IS HERE!', '#ff4438', 2.4);
         this.voice.sayLine('POLICE', 'backup', ['All units, move in! Get him now!'], { prio: 2 });
@@ -432,7 +433,7 @@ class Game {
     const p = new PoliceCar(this, Math.random() < (outside ? 0.5 : 0.25) ? 'policejeep' : 'police');
     p.init(spots[0]);
     this.cars.push(p); this.policeCars.push(p);
-    if (this.dispatch && this.dispatch.chasing) p.beginPursuit();   // not while the police are still on the way / in the breather
+    if (this.dispatch && this.dispatch.chasing && (toChase || this.dispatch.room(this.dispatch.crewSize))) p.beginPursuit();   // not while the police are still on the way / in the breather (v13.3: a patrol joins only within the 20)
     return p;
   }
 
@@ -1746,7 +1747,7 @@ $('btn-skip').addEventListener('click', () => { if (game.intro) game.intro.skip(
 const SITE_URL = 'https://worldly-mediumturquoise-anteater-68.hostingersite.com';
 const PLAY_URL = /^https?:$/.test(location.protocol) && !/appassets|localhost/.test(location.host) ? location.origin : SITE_URL;
 const waLink = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
-$('btn-feedback').href = waLink(`CITY THIEF feedback (v13.2)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
+$('btn-feedback').href = waLink(`CITY THIEF feedback (v13.3)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
 $('btn-share').href = waLink(`Play CITY THIEF - a free 3D Indian crime game by Venu Brushwood. 76 missions, police chases, walk into any shop. No download needed: ${PLAY_URL}`);
 
 // ---------- App: install, full screen, offline (v8) ----------

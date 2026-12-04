@@ -16,13 +16,20 @@
 //   kill or arrest him yet). Beat the cops who came and the breather is 4 minutes too.
 // BREATHER (v9.4)
 //   Beat the cops who came for him (kill one, none left near him) and the police regroup: no new units
-//   for 4 minutes (BACKUP IN m:ss on screen), then a bigger BACKUP comes (+1 star). In a story mission
-//   the stars stay meanwhile (unless the job is to lose the police): finish the job before the backup.
+//   for 4 minutes (BACKUP IN m:ss on screen), then the BACKUP comes (v13.3: same stars, at most 20). In a
+//   story mission (v13.3) there is no backup: the police pull back and he carries on with the mission.
 // ESCAPING
 //   The red circle on the map is where the police are searching (it follows you while they see you).
 //   Get OUT of the circle while nobody sees you -> the stars go in a few seconds.
 //   Staying hidden inside it also works, but takes much longer.
 //   Switching to a car they did not see you take also helps.
+// POLICE WAVES (v13.3, the player asked)
+//   Never more than 20 police at once (officers on foot, cars still holding their crew, the helicopter),
+//   and one wave is 20: each car brings its crew once, and when the wave is used up (or beaten) no more
+//   come - a GAP. Free roam: the backup after the gap comes at the same stars (no extra star).
+//   Story mission: the police come only in the MIDDLE (act 2, the job) and at the END (act 3, the getaway),
+//   one wave each; crimes in act 1 (or after that act's wave) call nobody, and when he beats a wave the
+//   police pull back so he can carry on. Hitting / shooting a cop or hitting a police car always brings them.
 // POLICE RAIDS
 //   Hiding in a courtyard, an alley or a yard behind the buildings does not save you: a police van
 //   parks at the block and officers walk in through the gaps to search every corner. If one of them
@@ -36,6 +43,7 @@ import { LINES, HALF_ROAD } from './world.js';
 import { dist, rotateTowards, yawOf, pushOutOfBox, moveTowards, clamp, pick } from './util.js';
 
 const UNITS_FOR_STARS = [2, 2, 3, 4, 5, 6];
+export const POLICE_CAP = 20;   // v13.3 (the player asked): at most 20 police at once - and one wave is 20, then a gap
 export const ARREST_TIME = 60;    // seconds to fight your way out when a cop grabs you
 export const GRACE_TIME = 120;    // v9.7: the first 2 minutes of a chase the police cannot kill or arrest him
 export const RESPONSE_MIN = 120, RESPONSE_MAX = 180;   // v13 (the player asked): the police take 2-3 minutes to come - every time
@@ -75,10 +83,53 @@ export class Dispatch {
     this.roadblocks = []; this.roadblockT = 4;
     this.heli = null;
     this.raid = null; this.raidT = 0; this.raidAt = 0; this.raidsOn = true;
+    this.waveLeft = POLICE_CAP; this.waveMission = null; this.waveActs = new Set();   // v13.3: police left in this wave; mission acts that had their wave
     this.onStars = () => {}; this.onEscaped = () => {}; this.onBusted = () => {}; this.onMessage = () => {}; this.onArrest = () => {}; this.onLull = () => {}; this.onArrive = () => {};
   }
   // Story missions bring extra police (more cars, more officers out of each car).
   get extra() { const m = this.game.mission; return m && !m.done ? 1 : 0; }
+  // Officers out of one police car: one at 1-2 stars, two at 3+ (one more in a story mission).
+  get crewSize() { return (this.stars >= 3 ? 2 : 1) + this.extra; }
+
+  // v13.3 (the player asked): how many police are after him right now - officers on foot (not gangsters),
+  // police cars chasing him with nobody out yet (the driver) and the helicopter (pilot + gunner).
+  force() {
+    const g = this.game, T = this.target;
+    let n = 0;
+    for (const o of g.officers) if (!o.dead && !o.gang && !o.inactive && dist(o.x, o.z, T.x, T.z) < 170) n++;
+    for (const c of g.policeCars) if (c.pursuing && !c.wrecked && !c.playerControlled && !c.crew.some((o) => !o.dead)) n++;
+    if (this.heli && !this.heli.leaving) n += 2;
+    return n;
+  }
+  // Room for k more police: under 20 at once, and still left in this wave.
+  room(k = 1) { return this.waveLeft >= k && this.force() + k <= POLICE_CAP; }
+  spend(k = 1) { this.waveLeft = Math.max(0, this.waveLeft - k); }
+  // The act of the story mission he is in (0 = no mission; a mission without acts counts as the job).
+  phase() { const m = this.game.mission; if (!m || m.done) return 0; return m.def && m.def.acts ? Math.max(1, m.act || 1) : 2; }
+  // v13.3: in a story mission a crime calls the police only in the job (act 2) or the getaway (act 3), once
+  // each - not in act 1 and not after that act's wave. (Attacking the police always brings them, and the
+  // mission's own police moments still happen.)
+  quiet() {
+    const ph = this.phase();
+    if (!ph || (this.stars > 0 && !this.lullOn)) return false;
+    if (ph < 2) return true;
+    return this.waveMission === this.game.mission && this.waveActs.has(ph);
+  }
+  // A crime wants n stars (shop alarm, a caller, a gold van...). False = nobody was called.
+  crimeStars(n, x, z) { if (this.quiet()) return false; if (n > this.stars) this.setStars(n, x, z); return true; }
+  // A new wave: up to 20 police come (cars bring them), then no more until the gap is over.
+  newWave() {
+    this.waveLeft = POLICE_CAP;
+    const m = this.game.mission;
+    if (m && !m.done) { if (this.waveMission !== m) { this.waveMission = m; this.waveActs = new Set(); } this.waveActs.add(this.phase()); }
+  }
+  // The police cars nearest to him join the chase (not every car in the city).
+  joinCars() {
+    const g = this.game, T = this.target;
+    const cars = g.policeCars.filter((c) => !c.wrecked && !c.parked && !c.roadblock && !c.playerControlled && dist(c.x, c.z, T.x, T.z) < 300);
+    cars.sort((a, b) => dist(a.x, a.z, T.x, T.z) - dist(b.x, b.z, T.x, T.z));
+    for (const c of cars.slice(0, UNITS_FOR_STARS[this.stars] + this.extra)) c.beginPursuit();
+  }
 
   get active() { return this.stars > 0; }
   // Wanted, but the police are still on the way (v10).
@@ -139,7 +190,7 @@ export class Dispatch {
     const g = this.game, T = this.target;
     this.respondT = 0; this.chaseStart = g.time; this.responses++;
     this.report(T.x, T.z); this.circle.r = this.radius; this.outsideT = 0;
-    for (const c of g.policeCars) if (!c.wrecked && !c.parked && !c.roadblock && !c.playerControlled) c.beginPursuit();
+    this.newWave(); this.joinCars();
     this.reinforceT = 0; this.sendNear(12);
     if (this.stars >= 4) this.onMessage('SWAT AND A POLICE HELICOPTER!');
     else if (this.stars >= 3) this.onMessage('SWAT TEAM IS HERE!');
@@ -152,7 +203,7 @@ export class Dispatch {
     const g = this.game, T = this.target;
     this.trackT = Math.max(this.trackT, sec);
     this.report(T.x, T.z);
-    if (!g.policeCars.some((c) => !c.wrecked && !c.parked && !c.roadblock && !c.playerControlled && Math.hypot(c.x - T.x, c.z - T.z) < 80)) g.spawnPoliceCar(true, true);
+    if (this.room(1) && !g.policeCars.some((c) => !c.wrecked && !c.parked && !c.roadblock && !c.playerControlled && Math.hypot(c.x - T.x, c.z - T.z) < 80)) g.spawnPoliceCar(true, true);
   }
 
   // He attacked a cop while the police are still on the way: the cops right there fight back at once
@@ -212,21 +263,23 @@ export class Dispatch {
   // A crime happened at (x, z).
   crime(kind, x, z) {
     const seen = this.witnessed();
+    const calm = this.quiet();   // v13.3: a story mission keeps the police away from ordinary crimes (not from attacks on them)
     switch (kind) {
       case 'gunfire':
+        if (calm) break;
         if (seen) this.setStars(Math.max(this.stars, 2), x, z);
         else if (!this.stars && this.reportTimer < 0) { this.reportTimer = 5; this.reportX = x; this.reportZ = z; }   // people call the police
         break;
-      case 'kill_ped': this.setStars(seen ? Math.min(5, Math.max(1, this.stars + 1)) : Math.max(1, this.stars), x, z); break;
+      case 'kill_ped': if (!calm) this.setStars(seen ? Math.min(5, Math.max(1, this.stars + 1)) : Math.max(1, this.stars), x, z); break;
       case 'hit_cop': this.setStars(Math.max(this.stars, 2), x, z); this.provoked(x, z); this.attacked(x, z); break;
       case 'kill_cop': this.lastCopKill = this.game.time; this.setStars(Math.min(5, Math.max(2, this.stars + 1)), x, z); this.report(x, z); this.provoked(x, z); this.attacked(x, z, true); break;
-      case 'carjack': if (seen) this.setStars(Math.max(this.stars, 1), x, z); break;
+      case 'carjack': if (seen && !calm) this.setStars(Math.max(this.stars, 1), x, z); break;
       case 'steal_police': this.setStars(Math.max(this.stars, 2), x, z); this.attacked(x, z); break;
       // v13.2: he rammed (1 star), shot or bombed (2 stars) or wrecked a police car - they respond at once
       case 'ram_police': this.setStars(Math.max(this.stars, 1), x, z); this.attacked(x, z); break;
       case 'shoot_police': this.setStars(Math.max(this.stars, 2), x, z); this.attacked(x, z); break;
       case 'wreck_police': this.setStars(Math.max(this.stars, 2), x, z); this.attacked(x, z, true); break;
-      case 'run_over': this.setStars(Math.max(this.stars, seen ? 2 : 1), x, z); break;
+      case 'run_over': if (!calm) this.setStars(Math.max(this.stars, seen ? 2 : 1), x, z); break;
       default: break;
     }
   }
@@ -278,13 +331,22 @@ export class Dispatch {
   // regroup. No new units for 4 minutes, then a bigger BACKUP. Scripted shoot-outs keep their pressure.
   checkCopsDown() {
     const g = this.game, P = g.player;
-    if (this.lullOn || this.arrestT > 0 || g.time - this.lastCopKill > 60 || g.time - this.lullEnd < 45) return;
+    const spent = this.waveLeft <= 0;   // v13.3: the whole wave came - when none of them is near him, that is the gap
+    if (this.lullOn || this.arrestT > 0 || (!spent && g.time - this.lastCopKill > 60) || g.time - this.lullEnd < 45) return;
     if (g.mission && g.mission.holdStars && !g.mission.done) return;
     for (const o of g.officers) if (!o.dead && !o.gang && !o.returning && dist(o.x, o.z, P.x, P.z) < 50) return;
     this.startLull();
   }
   startLull() {
     const g = this.game;
+    // v13.3 (the player asked): in a story mission the police pull back after a wave - a gap to carry on with
+    // the mission. No more come until the next act (or until he attacks them again).
+    if (this.phase()) {
+      this.lullEnd = g.time;
+      this.clear(false);
+      this.onMessage('POLICE PULLED BACK - CARRY ON WITH THE MISSION');
+      return;
+    }
     this.lullOn = true; this.lullT = 240;   // v10.1: the police come back after 4 minutes
     for (const c of g.policeCars) if (!c.wrecked && !c.parked && !c.roadblock && !c.playerControlled) c.endPursuit();
     for (const o of g.officers) if (!o.dead && !o.gang && !o.group && !o.forceHostile) o.standDown();
@@ -296,9 +358,8 @@ export class Dispatch {
   backup() {
     const g = this.game, P = g.player;
     this.lullOn = false; this.lullT = 0; this.lullEnd = g.time;
-    this.setStars(Math.min(5, this.stars + 1), P.x, P.z);
-    this.report(P.x, P.z);
-    for (const c of g.policeCars) if (!c.wrecked && !c.parked && !c.roadblock && !c.playerControlled) c.beginPursuit();
+    this.report(P.x, P.z);   // v13.3: the same stars as before (no extra star), one new wave of at most 20
+    this.newWave(); this.joinCars();
     this.reinforceT = 0;
     this.onLull(false);
   }
@@ -333,8 +394,11 @@ export class Dispatch {
     this.raidWait = (this.raidWait || 0) + 1;
     if (this.raidWait < 3) return;
     this.raidWait = 0;
-    const r = new Raid(g, B, this.lastX, this.lastZ, this.stars);
+    const k = Math.min(5, this.stars + 1, POLICE_CAP - this.force(), this.waveLeft);   // v13.3: at most 20 police
+    if (k < 1) return;
+    const r = new Raid(g, B, this.lastX, this.lastZ, this.stars, k);
     if (!r.officers.length) return;
+    this.spend(r.officers.length);
     this.raid = r; this.raidAt = g.time;
     this.onMessage('POLICE RAID! They are coming inside to arrest you - get out or fight!');
     if (g.voice) g.voice.sayLine('POLICE', 'raidStart', RAID_START, { prio: 2 });
@@ -350,7 +414,7 @@ export class Dispatch {
     const g = this.game;
     if (this.reportTimer >= 0) {
       this.reportTimer -= dt;
-      if (this.reportTimer < 0 && !this.stars) this.setStars(1, this.reportX, this.reportZ);
+      if (this.reportTimer < 0 && !this.stars && !this.quiet()) this.setStars(1, this.reportX, this.reportZ);
     }
     for (const rb of [...this.roadblocks]) rb.update(dt);
     if (this.heli) this.heli.update(dt);
@@ -399,19 +463,19 @@ export class Dispatch {
     if (this.reinforceT <= 0) {
       this.reinforceT = 3;
       const chasing = g.policeCars.filter((c) => !c.wrecked && !c.roadblock && !c.playerControlled && !c.parked).length;
-      if (chasing < UNITS_FOR_STARS[this.stars] + this.extra) g.spawnPoliceCar(true);
+      if (chasing < UNITS_FOR_STARS[this.stars] + this.extra && this.room(this.crewSize)) g.spawnPoliceCar(true);   // v13.3: within the wave
     }
     // Roadblocks (3+ stars) when the player is driving fast.
     this.roadblockT -= dt;
-    if (this.stars >= (this.rbStars || 3) && this.roadblockT <= 0 && this.roadblocks.length < 1 && g.player.inCar && g.driving.speed > 9) {
+    if (this.stars >= (this.rbStars || 3) && this.roadblockT <= 0 && this.roadblocks.length < 1 && g.player.inCar && g.driving.speed > 9 && this.room(2)) {
       this.roadblockT = 8;
       const rb = Roadblock.ahead(g, this.stars >= 4 || !!this.spikes);   // v11.5: spike strips from chapter 6
-      if (rb) { this.roadblocks.push(rb); this.onMessage(this.stars >= 4 ? 'ROADBLOCK AHEAD - WATCH FOR SPIKES!' : 'ROADBLOCK AHEAD!'); }
+      if (rb) { this.spend(rb.officers.length); this.roadblocks.push(rb); this.onMessage(this.stars >= 4 ? 'ROADBLOCK AHEAD - WATCH FOR SPIKES!' : 'ROADBLOCK AHEAD!'); }
     }
     // Helicopter (4+ stars).
-    if (this.stars >= 4 && (!this.heli || this.heli.leaving) && !(g.time - (this.heliDownT ?? -999) < 75)) {   // (v13.1: not right after one was shot down)
+    if (this.stars >= 4 && (!this.heli || this.heli.leaving) && !(g.time - (this.heliDownT ?? -999) < 75) && this.room(2)) {   // (v13.1: not right after one was shot down; v13.3: pilot + gunner count)
       if (this.heli) this.heli.remove();
-      this.heli = new Helicopter(g);
+      this.heli = new Helicopter(g); this.spend(2);
     }
   }
 }
@@ -425,7 +489,7 @@ const RAID_START = ['Police! He is hiding inside. Search every corner!', 'All un
 const COP_HIT = ['Officer under attack! All units, move in now!', 'Police vehicle hit! Backup, go go go!'];   // v13.2
 const RAID_SEE = ['Ruk jao! Police! Hands up!', 'There he is! Don\'t move!', 'Haath upar! You are under arrest!', 'Stop right there, Vikram!'];
 class Raid {
-  constructor(game, block, lx, lz, stars) {
+  constructor(game, block, lx, lz, stars, max = 5) {
     this.game = game; this.block = block; this.officers = []; this.ending = false; this.done = false; this.t = 0; this.seenT = 0;
     const g = game, nav = g.nav, P = g.player;
     // Places to search: free spots inside the block (courtyard, alleys), spread out, last-seen place first.
@@ -454,7 +518,7 @@ class Raid {
       q.score = (d < 10 ? -50 : 0) + (g.world.segmentBlocked(q.x, q.z, P.x, P.z) ? 20 : 0) - Math.abs(d - 30) * 0.3 + Math.random() * 6;
     }
     open.sort((a, b) => b.score - a.score);
-    const n = Math.min(5, stars + 1);
+    const n = Math.min(5, stars + 1, max);
     const picked = [];
     for (const q of open) { if (picked.every((p) => dist(p.x, p.z, q.x, q.z) > 6)) picked.push(q); if (picked.length >= n) break; }
     if (!picked.length) return;
@@ -532,6 +596,7 @@ export class PoliceCar extends Car {
   beginPursuit() {
     if (this.playerControlled || this.parked || this.wrecked) return;
     this.state = 'pursuit';
+    this.crew = this.crew.filter((o) => !o.dead && !o.inactive);   // v13.3: a new chase - the car can bring a crew again
     this.cruise = this.pursuitSpeed; this.accel = 7; this.brake = 11;
     this.obeySignals = false; this.pursuing = true; this.hold = false;
     this.repathT = 0;
@@ -596,14 +661,15 @@ export class PoliceCar extends Car {
         }
         this.routeAt(this.search.x, this.search.z, dt);
       }
-      // Officers get out when close and you are on foot or stopped (one at 1-2 stars, two at 3+).
-      const crewSize = (D.stars >= 3 ? 2 : 1) + D.extra;
+      // Officers get out when close and you are on foot or stopped (one at 1-2 stars, two at 3+). v13.3: a car
+      // brings its crew once (no new officers out of it when they go down), and only while the wave has room.
+      const crewSize = D.crewSize;
       const stopped = !P.inCar || g.driving.speed < 2.5;
-      if (stopped && this.crew.filter((o) => !o.dead).length < crewSize && this.deployT <= 0 && D.sinceSeen < 1.5 && dT < 16 && this.speed < 1.5) {
+      if (stopped && this.crew.length < crewSize && this.deployT <= 0 && D.sinceSeen < 1.5 && dT < 16 && this.speed < 1.5 && D.room(1)) {
         const side = this.crew.length % 2 === 0 ? 1 : -1;
         const rx = -Math.cos(this.yaw) * side, rz = Math.sin(this.yaw) * side;
         const o = g.spawnOfficer(this.x + rx * (this.halfW + 0.9), this.z + rz * (this.halfW + 0.9), this.yaw, this);
-        this.crew.push(o);
+        this.crew.push(o); D.spend(1);
         this.deployT = 1.2;
       }
       this.flashLights(dt);

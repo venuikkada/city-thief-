@@ -239,6 +239,17 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   Odia work as in v13.0 (reminders and voices, story text in English); the action buttons (FIRE, AIM, JUMP ...),
   the PC key list, mission-card blurbs, challenge names and rare system messages stay in English; mission step
   texts use the short Telugu / Hindi step translations from v10.
+- **v13.3: less police - at most 20 at a time, then a break:**
+  Never more than 20 police at once (officers on foot, police cars that still have their crew inside, and
+  the helicopter's pilot and gunner). One wave is 20: each police car brings its crew only once (no endless
+  new officers out of the same car), raids and roadblocks also count, and when the wave is used up and none
+  of them is near Vikram the police stop coming - a break. In free roam the backup after the break comes at
+  the same stars (no extra star). In a story mission the police come only in the MIDDLE (act 2, the job) and
+  at the END (act 3, the getaway), one wave each: crimes in act 1, or after that act's wave, call nobody; when
+  he beats a wave the police pull back ("POLICE PULLED BACK - CARRY ON WITH THE MISSION") so he can finish the
+  job. The mission's own police moments (alarms, shoot-outs, the getaway) still happen, and its own SWAT waves
+  also keep to 20 at once. Hitting or shooting a cop, or ramming, shooting or wrecking a police car, still
+  brings the police at any time (from v13.2).
 - **v13.2: the police fight back at once, and a new opening (created by Venu Brushwood):**
   Police: ramming, shooting or wrecking a police car or the police helicopter, or hitting a cop, now brings the
   police straight away - no 2-3 minute wait - and during the breather after a fight it calls the backup at once.

@@ -2216,6 +2216,8 @@ export const DLG = {
 };
 export const MENU = {
   'POLICE ATTACKED - THEY ARE COMING NOW!': ['पुलिस पर हमला - वो अभी आ रहे हैं!', 'పోలీసులపై దాడి - వాళ్ళు ఇప్పుడే వస్తున్నారు!'],
+  'POLICE PULLED BACK - CARRY ON WITH THE MISSION': ['पुलिस पीछे हट गई - मिशन जारी रखो', 'పోలీసులు వెనక్కి తగ్గారు - మిషన్ కొనసాగించు'],
+  'The police regroup - get away before the backup comes!': ['पुलिस फिर से जुट रही है - बैकअप आने से पहले निकल जाओ!', 'పోలీసులు మళ్ళీ కూడుతున్నారు - బ్యాకప్ వచ్చేలోపు తప్పించుకో!'],
 "EARLIER...": [
 "पहले...",
 "ఇంతకు ముందు..."

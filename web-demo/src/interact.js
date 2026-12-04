@@ -334,7 +334,7 @@ export class Interact {
       p.calling -= dt;
       if (p.calling <= 0) {
         this.callers = this.callers.filter((c) => c !== p);
-        if (g.dispatch.stars === 0) { g.dispatch.setStars(1); g.hud.toast('SOMEONE CALLED THE POLICE'); }
+        if (g.dispatch.stars === 0 && g.dispatch.crimeStars(1)) g.hud.toast('SOMEONE CALLED THE POLICE');
       }
     }
   }
