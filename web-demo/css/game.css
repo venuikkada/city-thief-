@@ -1196,3 +1196,14 @@ body.photo #btn-cine, body.photo #tip-card, body.photo #dmg-dir, body.photo #hud
 #health.regen #health-fill { box-shadow: 0 0 6px rgba(80, 255, 120, 0.7); }
 @keyframes hpplus { 0%, 100% { opacity: 0.25; transform: translateY(-50%) scale(0.85); } 50% { opacity: 1; transform: translateY(-50%) scale(1.25); } }
 body.photo #lowhp { display: none !important; }
+
+/* v13.1 helicopter guns: the aim cross (where the front gun hits / the middle of the screen for the side gun),
+   the GUNNER seat button, and the BOMB button while flying (drops a sutli bomb). */
+#heli-cross { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2px solid rgba(255, 255, 255, 0.85); border-radius: 50%; pointer-events: none; z-index: 6; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
+#heli-cross::after { content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #fff; }
+#heli-cross.on { border-color: #ff4438; }
+#heli-cross.on::after { background: #ff4438; }
+#heli-cross.hidden, body.photo #heli-cross { display: none; }
+#btn-gunner { right: max(214px, calc(env(safe-area-inset-right) + 214px)); bottom: 206px; background: rgba(40, 120, 220, 0.42); border-color: #8cc4ff; font-size: 11px; font-weight: 900; letter-spacing: 0.04em; }
+#btn-gunner.hidden, body:not(.flying) #btn-gunner { display: none !important; }
+body.flying #hud.car #btn-bomb:not(.hidden) { display: flex !important; right: max(296px, calc(env(safe-area-inset-right) + 296px)); bottom: 206px; }

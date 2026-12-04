@@ -212,10 +212,10 @@ export class Shops {
         const rows = GUNS.map(([id, price, label]) => {
           const W = WEAPONS[id], has = !!P.slotOf(id);
           return { icon: '🔫', name: label || W.name, desc: has ? 'You have it - buying adds bullets' : `${W.kind === 'side' ? 'Pistol slot' : 'Main gun'} · ${W.mag} rounds`, btn: `BUY ${rupees(price)}`, off: g.save.coins < price,
-            act: () => { if (!this.side.spend(price)) return; P.pickGun(id, id === 'pistol' ? { mag: 0, reserve: 48 } : undefined); g.hud.popup(`${W.name}`, 'bonus'); g.audio.reload(0.6, W.kind === 'side' ? 'pistol' : 'rifle'); } };
+            act: () => { if (!this.side.spend(price)) return; P.pickGun(id, id === 'pistol' ? { mag: 0, reserve: 96 } : undefined); g.hud.popup(`${W.name}`, 'bonus'); g.audio.reload(0.6, W.kind === 'side' ? 'pistol' : 'rifle'); } };
         });
-        rows.push({ icon: '📦', name: 'AMMO FOR EVERY GUN', desc: 'Three more magazines for each gun you carry', btn: `BUY ${rupees(600)}`, off: g.save.coins < 600,
-          act: () => { if (!this.side.spend(600)) return; for (const n of [1, 2, 3]) { const id = P.slots[n]; if (id && P.ammo[id]) P.ammo[id].reserve += WEAPONS[id].mag * 3; } g.hud.popup('+AMMO', 'bonus'); g.audio.reload(0.6, 'rifle'); } });
+        rows.push({ icon: '📦', name: 'AMMO FOR EVERY GUN', desc: 'Five more magazines for each gun + 3 sutli bombs', btn: `BUY ${rupees(600)}`, off: g.save.coins < 600,
+          act: () => { if (!this.side.spend(600)) return; for (const n of [1, 2, 3]) { const id = P.slots[n]; if (id && P.ammo[id]) P.ammo[id].reserve += WEAPONS[id].mag * 5; } P.bombs = Math.min(15, (P.bombs || 0) + 3); g.hud.setBombs(P.bombs); g.hud.popup('+AMMO +3 BOMBS', 'bonus'); g.audio.reload(0.6, 'rifle'); } });
         rows.push({ icon: '🦺', name: 'BODY ARMOUR', desc: `Armour now: ${Math.round(P.armor || 0)}`, btn: `BUY ${rupees(800)}`, off: g.save.coins < 800 || (P.armor || 0) >= 100,
           act: () => { if (!this.side.spend(800)) return; P.armor = Math.min(100, (P.armor || 0) + 60); g.hud.popup('+ARMOUR', 'bonus'); } });
         return rows;

@@ -255,7 +255,8 @@ export class Driving {
     if (lvl > (car.warnLvl || 0)) {
       car.warnLvl = lvl;
       const line = howLine(['', 'cardamaged', 'carcritical', 'carfire'][lvl]);
-      g.hud.showBig(['', 'CAR BADLY DAMAGED!', 'CAR ABOUT TO EXPLODE!', 'CAR ON FIRE - GET OUT!'][lvl], ['', '#ffb020', '#ff4438', '#ff7a2a'][lvl], lvl === 1 ? 2.2 : 2.6);
+      const nm = car.type === 'heli' ? 'HELI' : car.flies ? 'PLANE' : car.floats ? 'BOAT' : 'CAR';   // v13.1
+      g.hud.showBig(['', nm + ' BADLY DAMAGED!', nm + ' ABOUT TO EXPLODE!', nm + ' ON FIRE - GET OUT!'][lvl], ['', '#ffb020', '#ff4438', '#ff7a2a'][lvl], lvl === 1 ? 2.2 : 2.6);
       g.hud.toast(line, lvl === 3 ? 4 : 5);
       g.audio.warnBeep(lvl === 1 ? 2 : 3, 1);
       g.audio.duck(0.45, 3);
@@ -528,6 +529,11 @@ export class Driving {
     if (!gas && !back) { if (input.move.y > 0.3) gas = Math.min(1, input.move.y); if (input.move.y < -0.3) back = Math.min(1, -input.move.y); }
     let up = input.handbrake ? 1 : 0, down = input.boost ? 1 : 0;
     const lost = this.mayday || car.wrecked || car.sinking;
+    // v13.1 GUNNER seat: Ravi flies - a slow, steady circle 24-42 m up while Vikram is on the side gun (heligun.js).
+    if (heli && g.heliGuns && g.heliGuns.mode === 'gunner') {
+      const hh = car.y - this.flyFloor(car.x, car.z, car.y);
+      gas = 0.32; back = 0; turn = 0.22; up = hh < 24 ? 1 : 0; down = hh > 42 ? 1 : 0;
+    }
     if (lost || g.raceHold) gas = back = turn = up = down = 0;
     const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw), rx = -fz, rz = fx;
     let vF = this.vx * fx + this.vz * fz, vL = this.vx * rx + this.vz * rz;

@@ -597,6 +597,17 @@ export function castShot(game, origin, dir, maxDist, ignore, startAt = 0) {
     const t = tc - Math.sqrt(r * r - d2);
     if (t > startAt && t < best.t) best = { t, kind: 'object', target: h };
   }
+  // v13.1: helicopters in the air (police): a sphere round the cabin - they can be shot down.
+  for (const h of game.airTargets || []) {
+    if (h.down || h === ignore) continue;
+    const px = h.x - ox, py = h.y + 1.6 - oy, pz = h.z - oz;
+    const tc = px * dx + py * dy + pz * dz;
+    if (tc <= startAt) continue;
+    const d2 = px * px + py * py + pz * pz - tc * tc;
+    if (d2 > 9.6) continue;
+    const t = tc - Math.sqrt(9.6 - d2);
+    if (t > startAt && t < best.t) best = { t, kind: 'object', target: h };
+  }
   best.point = new THREE.Vector3(ox + dx * best.t, oy + dy * best.t, oz + dz * best.t);
   if (best.kind === 'human') best.head = best.point.y - (best.target.groundY || 0) > 1.52;
   return best;

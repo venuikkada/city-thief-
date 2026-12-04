@@ -35,6 +35,7 @@ import { WheelSystem, carLod, CAR_COLORS } from './vehicles.js';
 import { Interact } from './interact.js';
 import { Interiors } from './interiors.js';
 import { Cylinders, Bombs } from './stunts.js';
+import { HeliGuns } from './heligun.js';
 import { Ambience } from './ambience.js';
 import { Voice } from './voice.js';
 import { AudioManager, guard } from './audioman.js';
@@ -199,6 +200,7 @@ class Game {
     this.controls.onPad = (on) => { this.hud.toast(on ? '🎮 GAMEPAD CONNECTED' : '🎮 GAMEPAD DISCONNECTED', 2.5); };   // v13
     this.controls.onPause = () => { if (this.mode === 'play') this.pause(); };
     this.hud = new Hud(this);
+    this.heliGuns = new HeliGuns(this);                                // v13.1: helicopter guns
     this.voice = new Voice(this, settings);   // Vikram and everyone else speak (story: Indian English; reminders: the player's language)
     this.music = new Music(this.audio);
     this.radio = new Radio(this.audio, settings, () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* fine */ } });   // v13: car radio
@@ -462,7 +464,7 @@ class Game {
   }
 
   // An explosion at (x, z): hurts people and cars around it (cars can blow up in a chain).
-  blast(x, z, r, source, byPlayer) {
+  blast(x, z, r, source, byPlayer, y) {
     if (this.animals) this.animals.scare(x, z, 60);   // v13: animals run, birds fly up
     const P = this.player, cam = this.camera.position;
     const dc = dist(cam.x, cam.z, x, z);
@@ -470,9 +472,11 @@ class Game {
     this.audio.explosion(Math.max(0.15, 1 - dc / 120), this.audio.spot(x, z, 120));
     if (dc < 45) this.vibrate(60 + 110 * (1 - dc / 45), 0.4 + 0.6 * (1 - dc / 45));   // v13
     if (dc < 35 && this.mode === 'play') this.slowmo(0.7, 0.4);
+    // v13.1: high up in a helicopter / plane, a blast down below can't reach him (height counts).
+    const pc = P.inCar ? this.driving.car : null, up = pc && pc.flies ? Math.max(0, (pc.y || 0) - (y ?? this.world.groundAt(x, z))) : 0;
     if (P.inCar && this.driving.car === source) { P.health = 0; P.die(x, z - 1); }
     else if (!P.dead) {
-      const d = P.inCar ? dist(this.driving.car.x, this.driving.car.z, x, z) : dist(P.x, P.z, x, z);
+      const d = P.inCar ? Math.hypot(dist(pc.x, pc.z, x, z), up) : dist(P.x, P.z, x, z);
       if (d < r) P.takeDamage(110 * (1 - d / r) * (P.inCar ? 0.8 : 1), x, z, 'blast');   // v10.9: the tough car shields him (was x1.5)
     }
     for (const h of this.humans()) {
@@ -486,7 +490,7 @@ class Game {
     }
     for (const c of this.cars) {
       if (c === source || c.exploded) continue;
-      const d = dist(c.x, c.z, x, z);
+      const d = c === pc ? Math.hypot(dist(c.x, c.z, x, z), up) : dist(c.x, c.z, x, z);
       if (d < r * 0.9) {
         const k = 1 - d / (r * 0.9);
         // v10.9: HIS car is tough - a blast beside it is a big hit, not the end (warning + time to jump out).
@@ -544,8 +548,8 @@ class Game {
     const P = this.player, t = pk.type;
     if (t === 'health') { P.health = Math.min(P.maxHealth, P.health + P.maxHealth * 0.5); this.hud.popup('MEDICAL KIT +50% HEALTH', 'bonus'); }   // v13.1
     else if (t === 'ammo') {
-      for (const id of P.owned) P.ammo[id].reserve += Math.round(WEAPONS[id].mag * 2);
-      P.bombs = Math.min(9, (P.bombs || 0) + 1); this.hud.setBombs(P.bombs); this.hud.popup('+AMMO +1 BOMB', 'bonus');
+      for (const id of P.owned) P.ammo[id].reserve += Math.round(WEAPONS[id].mag * 4);   // v13.1: more (was 2 magazines, 1 bomb)
+      P.bombs = Math.min(15, (P.bombs || 0) + 2); this.hud.setBombs(P.bombs); this.hud.popup('+AMMO +2 BOMBS', 'bonus');
     } else if (t.startsWith('sight_')) {
       const sid = t.slice(6), S = SIGHTS[sid], on = P.addSight(sid);
       const fits = P.owned.some((id) => WEAPONS[id].takes.includes(sid));
@@ -635,9 +639,10 @@ class Game {
     if (this.cylinders) this.cylinders.reset();
     if (this.director) this.director.reset();
     if (this.bombs) this.bombs.clear();
+    if (this.heliGuns) for (const h of [...this.heliGuns.falling]) h.remove();
     if (this.loot) this.loot.reset();
     if (this.driving) this.driving.coasting = [];
-    P.bombs = 3; P.dive = null; P.rollT = 0; this.hud.setBombs(3);
+    P.bombs = 6; P.dive = null; P.rollT = 0; this.hud.setBombs(6);   // v13.1: 6 bombs (was 3)
     if (P.outfit && !keep) P.setOutfit(null);   // a shirt bought in a shop: back to Vikram's own clothes
     this.noParkZones = [];
     // No half-finished cutscene or flashback may survive a reset.
@@ -679,7 +684,7 @@ class Game {
       P.slots = { 1: null, 2: null, 3: 'pistol' }; P._weapon = 'fists'; P.lastGun = 'pistol';
       P.sights = new Set(['iron']); P.sightOf = {};
       for (const id of Object.keys(P.ammo)) P.ammo[id] = { mag: 0, reserve: 0 };
-      P.ammo.pistol = { mag: P.magSize('pistol'), reserve: 48 };
+      P.ammo.pistol = { mag: P.magSize('pistol'), reserve: 96 };
     }
     P.bloom = 0; P.fp = false;
     this.fx.clearHoles();
@@ -1360,6 +1365,7 @@ class Game {
     this.platforms.update(dt);   // v11: moving platforms first - Vikram rides along on them
     if (P.inCar) this.driving.update(dt, input);
     P.update(dt, input, this.camera3p.yaw);
+    this.heliGuns.update(dt, input);
     this.camera3p.update(dt, input.look);
     this.dispatch.update(dt);
     this.surroundCheck(dt);   // v10.8

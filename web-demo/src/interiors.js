@@ -613,9 +613,9 @@ export class Interiors {
       P.health = Math.min(P.maxHealth || 100, P.health + b.heal); msg = `+${b.heal} HEALTH`;
       if (P.rig) { P.rig.setGesture('drink'); setTimeout(() => P.rig && P.rig.setGesture(null), 1600); }
     } else if (b.fx === 'ammo') {
-      for (const id of P.owned) P.ammo[id].reserve += Math.round(WEAPONS[id].mag * 2);
-      P.bombs = Math.min(9, (P.bombs || 0) + 2); g.hud.setBombs(P.bombs);
-      msg = 'AMMO +2 MAGAZINES +2 SUTLI BOMBS'; g.audio.reload();
+      for (const id of P.owned) P.ammo[id].reserve += Math.round(WEAPONS[id].mag * 4);
+      P.bombs = Math.min(15, (P.bombs || 0) + 4); g.hud.setBombs(P.bombs);
+      msg = 'AMMO +4 MAGAZINES +4 SUTLI BOMBS'; g.audio.reload();
     } else if (b.fx === 'sim') {
       if (!D.stars) { ia.sayL(p, 'noSim', ['Police aapke peeche nahi hai, SIM ka kya karoge?']); return; }
       D.lower(); msg = D.stars ? 'NEW SIM: POLICE LOST YOUR PHONE  -1 STAR' : 'NEW SIM: THE POLICE LOST YOU';   // (v10: it really takes a star off now)

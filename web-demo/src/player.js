@@ -53,7 +53,7 @@ export class Player {
     this.inCar = false; this.dead = false;
     this.health = 100; this.armor = 0; this.lastHurt = -99;
     this.punchCd = 0; this.punchT = 0; this.punchAt = null;   // hand fight (FIGHT button)
-    this.dive = null; this.rollT = 0; this.rollDir = 1; this.bombs = 3; this.throwT = 0; this.throwCd = 0;   // crazy moves (v9.5)
+    this.dive = null; this.rollT = 0; this.rollDir = 1; this.bombs = 6; this.throwT = 0; this.throwCd = 0;   // crazy moves (v9.5)
     this.climbWall = null; this.leapTo = null; this.jumpHint = null; this.hintT = 0; this.roofT = 0;   // v11 PUBG-style: climb buildings, leap roof to roof
     this.lastGrounded = 0; this.lastJumpPress = -99;
     // Real-life speeds (m/s), like GTA: walk, jog (full push), sprint (push past the ring / sprint lock / Shift).
@@ -75,7 +75,7 @@ export class Player {
     this.bloom = 0; this.spreadNow = 0.01; this.scopeHide = false; this.fp = false; this.vmKick = 0;
     this.ammo = {};
     for (const id of [...WEAPON_ORDER, 'fists']) this.ammo[id] = { mag: 0, reserve: 0 };
-    this.ammo.pistol = { mag: 12, reserve: 48 };
+    this.ammo.pistol = { mag: 12, reserve: 96 };   // v13.1: more bullets (was 48)
     this.maxHealth = 100; this.armor = 0;
     this.cooldown = 0; this.reloadT = 0; this.lastShot = -99;
     this.guns = {};
@@ -126,12 +126,12 @@ export class Player {
   // (that one drops where he stands). A gun he already has: he just takes its bullets.
   pickGun(id, ammo) {
     const g = this.game, w = WEAPONS[id], a = this.ammo[id];
-    const bullets = ammo ? ammo.mag + ammo.reserve : this.magSize(id) + w.mag * 2;
+    const bullets = ammo ? ammo.mag + ammo.reserve : this.magSize(id) + w.mag * 4;
     if (this.slotOf(id)) { a.reserve += bullets; g.hud.popup(`+${bullets} ${w.name} BULLETS`, 'bonus'); return; }
     const inHand = this._weapon, hadMain = !!(this.slots[1] || this.slots[2]);
     const old = this.putInSlot(id);
     if (old) this.dropGun(old);
-    a.mag = ammo ? ammo.mag : this.magSize(id); a.reserve = ammo ? ammo.reserve : w.mag * 2;
+    a.mag = ammo ? ammo.mag : this.magSize(id); a.reserve = ammo ? ammo.reserve : w.mag * 4;   // v13.1: 4 spare magazines (was 2)
     // His first main gun (or the gun that just left his hands) comes straight into his hands.
     if (old === inHand || (w.kind === 'main' && !hadMain && inHand === 'fists')) this.draw(id, true);
     const n = this.slotOf(id), sid = this.sightOf[id];
@@ -325,7 +325,8 @@ export class Player {
       this.tickGuns(dt);
       this.spreadNow = this.weaponDef.spread * 1.6 + this.bloom;
       this.bloom = Math.max(0, this.bloom - dt * (0.03 + this.bloom * 4));
-      if (this.controlsEnabled && (this.weaponDef.auto ? input.fire : input.firePressed)) this.driveBy();
+      const heliGun = this.game.heliGuns && this.game.driving.car && this.game.driving.car.type === 'heli';   // v13.1: the heli's own guns (heligun.js)
+      if (this.controlsEnabled && !heliGun && (this.weaponDef.auto ? input.fire : input.firePressed)) this.driveBy();
       if (this.controlsEnabled && input.switchPressed) this.switchWeapon();
       if (this.controlsEnabled && input.slot1Pressed) this.selectSlot(1);
       if (this.controlsEnabled && input.slot2Pressed) this.selectSlot(2);
@@ -1175,8 +1176,9 @@ export class ThirdPersonCamera {
       const car = g.driving.car, D = g.driving, sp = D.speed;
       if (Math.abs(look.x) + Math.abs(look.y) > 0.5) this.carLookT = 1.6;
       this.carLookT -= dt;
-      if (this.carLookT <= 0 && sp > 1) {
-        const back = D.vx * Math.sin(car.yaw) + D.vz * Math.cos(car.yaw) < -0.5;
+      const gunner = g.heliGuns && g.heliGuns.mode === 'gunner';   // v13.1: on the side gun the camera stays where he aims
+      if (this.carLookT <= 0 && (sp > 1 || car.flies) && !gunner) {   // (v13.1: a hovering helicopter too - the front gun's cross stays on screen)
+        const back = !car.flies && D.vx * Math.sin(car.yaw) + D.vz * Math.cos(car.yaw) < -0.5;
         let behind = back ? car.yaw + Math.PI : car.yaw;
         if (!back && sp > 4) behind += angleDiff(car.yaw, Math.atan2(D.vx, D.vz)) * 0.6 - D.steer * 0.35;   // look into the turn
         this.yaw += angleDiff(this.yaw, behind) * Math.min(1, dt * 3.2);

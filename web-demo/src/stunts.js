@@ -1,7 +1,8 @@
 // CRAZY MOVES (v9.5) - Vikram does mad, thrilling things:
 //   SUTLI BOMB      tap BOMB (PC: N). He throws a Diwali sutli bomb: it bounces, the fuse fizzes, and
 //                   2 seconds later DHAMAKA - cops and goons fly, cars blow up (and set off the next ones).
-//                   3 bombs at the start; +1 from every ammo box, +2 with AMMO from a shop.
+//                   6 bombs at the start (max 15); +2 from every ammo box, +3/+4 with AMMO from a shop (v13.1).
+//                   From a helicopter, BOMB drops one straight down: it blows up when it hits the ground.
 //   GAS CYLINDERS   red LPG cylinders stand outside chai stalls and eateries, and next to the goons in
 //                   every fight. Shoot one, bomb it or ram it with a car: a fireball, and every cylinder
 //                   near it goes too (a chain).
@@ -26,7 +27,7 @@ const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quatern
 export function dhamaka(g, x, y, z, r, size, byPlayer) {
   const k0 = g.stats.kills;
   g.fx.explosion(x, y, z, size);
-  g.blast(x, z, r, null, byPlayer);
+  g.blast(x, z, r, null, byPlayer, y);
   const n = g.stats.kills - k0;
   if (n >= 2 && byPlayer) {
     g.hud.showBig(n >= 4 ? 'MEGA DHAMAKA!' : 'DHAMAKA!', '#ff9b2a', 1.6);
@@ -121,7 +122,8 @@ export class Bombs {
   constructor(g) { this.g = g; this.live = []; }
   throw() {
     const g = this.g, P = g.player;
-    if (P.inCar || P.dead || !P.controlsEnabled || (P.bombs || 0) <= 0 || (P.throwCd || 0) > 0) return false;
+    if (P.inCar) return this.drop();
+    if (P.dead || !P.controlsEnabled || (P.bombs || 0) <= 0 || (P.throwCd || 0) > 0) return false;
     P.bombs--; P.throwCd = 0.6;
     g.camera.getWorldDirection(_d);
     const h = Math.hypot(_d.x, _d.z) || 1, fx = _d.x / h, fz = _d.z / h;
@@ -137,10 +139,38 @@ export class Bombs {
     if (!g.bombTipDone) { g.bombTipDone = true; g.hud.toast('SUTLI BOMB! It blows up in 2 seconds - get clear!'); }
     return true;
   }
+  // v13.1: from his helicopter - the bomb drops (with the helicopter's speed) and goes off when it lands.
+  drop() {
+    const g = this.g, P = g.player, car = g.driving.car;
+    if (!car || !car.flies || car.wrecked || P.dead || (P.bombs || 0) <= 0 || (P.throwCd || 0) > 0) return false;
+    const y = car.y || 0;
+    if (y - g.driving.flyFloor(car.x, car.z, y) < 4) { g.hud.toast('Fly higher to drop a bomb!', 1.6); return false; }
+    P.bombs--; P.throwCd = 0.45;
+    const D = g.driving;
+    const b = { x: car.x, y: y - 0.3, z: car.z, vx: D.vx || 0, vz: D.vz || 0, vy: Math.min(0, D.vy || 0) - 1, t: 12, air: true };
+    b.mesh = new THREE.Mesh(BOMB_GEO, vertexColorMaterial); b.mesh.scale.setScalar(1.6);
+    b.spark = new THREE.Mesh(SPARK_GEO, sparkMat); b.spark.position.y = 0.23; b.mesh.add(b.spark);
+    b.mesh.position.set(b.x, b.y, b.z);
+    g.scene.add(b.mesh);
+    this.live.push(b);
+    g.music.whoosh();
+    g.hud.setBombs(P.bombs);
+    if (!g.heliBombTip) { g.heliBombTip = true; g.hud.toast('BOMB AWAY! It blows up where it lands.', 2.2); }
+    return true;
+  }
   update(dt) {
     const g = this.g, W = g.world;
     for (const b of [...this.live]) {
       b.t -= dt;
+      if (b.air) {   // dropped from the air: falls, and goes off on the ground / a roof / the water
+        b.vx *= Math.exp(-0.25 * dt); b.vz *= Math.exp(-0.25 * dt);
+        b.vy = Math.max(-40, b.vy - 18 * dt);
+        b.x += b.vx * dt; b.z += b.vz * dt; b.y += b.vy * dt;
+        b.mesh.position.set(b.x, b.y, b.z); b.mesh.rotation.x += dt * 3;
+        const top = g.driving.flyFloor(b.x, b.z, b.y);   // the land, the water or a roof
+        if (b.y <= top + 0.2 || b.t <= 0) { b.y = Math.max(b.y, top); g.scene.remove(b.mesh); this.live = this.live.filter((x) => x !== b); dhamaka(g, b.x, b.y + 0.4, b.z, 11, 1.9, true); }
+        continue;
+      }
       const nx = b.x + b.vx * dt, nz = b.z + b.vz * dt;
       if (W.segmentBlocked(b.x, b.z, nx, nz)) { b.vx *= -0.35; b.vz *= -0.35; } else { b.x = nx; b.z = nz; }
       b.vy -= 18 * dt; b.y += b.vy * dt;

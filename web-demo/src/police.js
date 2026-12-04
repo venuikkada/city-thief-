@@ -380,7 +380,7 @@ export class Dispatch {
       if (rb) { this.roadblocks.push(rb); this.onMessage(this.stars >= 4 ? 'ROADBLOCK AHEAD - WATCH FOR SPIKES!' : 'ROADBLOCK AHEAD!'); }
     }
     // Helicopter (4+ stars).
-    if (this.stars >= 4 && (!this.heli || this.heli.leaving)) {
+    if (this.stars >= 4 && (!this.heli || this.heli.leaving) && !(g.time - (this.heliDownT ?? -999) < 75)) {   // (v13.1: not right after one was shot down)
       if (this.heli) this.heli.remove();
       this.heli = new Helicopter(g);
     }
@@ -1011,7 +1011,11 @@ export class Officer {
     g.fx.tracer(muzzle, end, 0.8);
     g.audio.gunshot(this.weapon, Math.max(0, 1 - dist(this.x, this.z, g.camera.position.x, g.camera.position.z) / 70), g.audio.spot(this.x, this.z, 70));   // v13: from where he stands
     const dmg = { smg: 5 + Math.random() * 2, rifle: 10 + Math.random() * 4, shotgun: 16 + Math.random() * 6 }[this.weapon] || 6 + Math.random() * 3;
-    if (res.hit && hit) { P.takeDamage(dmg * this.dmgMul, this.x, this.z, this.gang ? 'gang' : 'police'); if (g.mission) g.mission.stats.hurt = (g.mission.stats.hurt || 0) + dmg; }
+    if (res.hit && hit) {
+      P.takeDamage(dmg * this.dmgMul, this.x, this.z, this.gang ? 'gang' : 'police'); if (g.mission) g.mission.stats.hurt = (g.mission.stats.hurt || 0) + dmg;
+      const pc = P.inCar && g.driving.car;
+      if (pc && pc.flies) pc.takeDamage(dmg * 0.6);   // v13.1: bullets hit his helicopter / plane too (its health bar)
+    }
     else if (res.t < 60) g.fx.impact(end, dir.clone().negate(), false);
     // A miss that flies close past Vikram's head: you hear it whiz by.
     if (!(res.hit && hit) && g.ambience && g.ambience.ready) {
@@ -1160,6 +1164,9 @@ class Helicopter {
     this.x = P.x + Math.cos(a) * 160; this.z = P.z + Math.sin(a) * 160; this.y = 46;
     this.vx = 0; this.vz = 0; this.yaw = 0; this.orbit = Math.random() * 6;
     this.spot = { x: P.x, z: P.z }; this.sweep = 0; this.leaving = false; this.leaveT = 0; this.seeing = false;
+    // v13.1: it can be shot down (heligun.js): health, then smoke, a spin, a fall and a blast.
+    this.health = this.maxHealth = 600;   // (~5 s of hits from his front gun, ~15 rifle hits) this.down = false; this.gunT = 3; this.smokeT = 0;
+    (game.airTargets = game.airTargets || []).push(this);
     this.group = new THREE.Group();
     const body = new THREE.Mesh(heliModel(), vertexColorMaterial);
     body.castShadow = game.shadows;
@@ -1183,12 +1190,83 @@ class Helicopter {
 
   remove() {
     this.game.scene.remove(this.group, this.cone, this.patch);
+    if (this.game.airTargets) this.game.airTargets = this.game.airTargets.filter((h) => h !== this);
+    if (this.game.heliGuns) this.game.heliGuns.falling = this.game.heliGuns.falling.filter((h) => h !== this);
     if (this.game.dispatch.heli === this) this.game.dispatch.heli = null;
     this.game.audio.heli(0);
   }
 
+  // v13.1: bullets (his front / side gun from the air, or a rifle from the ground).
+  takeDamage(amount, byPlayer) {
+    if (this.down) return;
+    this.health -= amount;
+    if (this.health <= 0) this.shotDown(byPlayer);
+  }
+  shotDown(byPlayer) {
+    const g = this.game, D = g.dispatch;
+    this.down = true; this.vy = 0; this.spinV = 0.5; this.seeing = false;
+    this.cone.visible = false; this.patch.visible = false;
+    if (D.heli === this) { D.heli = null; D.heliDownT = g.time; }   // (no new one for a while)
+    if (g.heliGuns) g.heliGuns.falling.push(this);
+    if (byPlayer) {
+      g.hud.showBig('POLICE HELI DOWN!', '#ffcf3a', 2);
+      if (g.rewards) g.rewards.addCash(1500, 'HELI DOWN', 'bonus');
+    }
+    g.audio.explosion(0.5, g.audio.spot(this.x, this.z, 150));
+    g.fx.explosion(this.x, this.y + 1.8, this.z, 0.6);
+  }
+  // Shot down: it spins, smokes and falls - and blows up on the ground (or the water).
+  fall(dt) {
+    const g = this.game;
+    this.spinV = Math.min(5, this.spinV + 2.6 * dt);
+    this.yaw += this.spinV * dt;
+    this.vy = Math.max(-26, this.vy - 9.8 * dt);
+    this.vx *= Math.exp(-0.4 * dt); this.vz *= Math.exp(-0.4 * dt);
+    this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt;
+    this.group.position.set(this.x, this.y, this.z);
+    this.group.rotation.set(0.35, this.yaw, Math.sin(g.time * 3) * 0.25, 'YXZ');
+    this.rotor.rotation.y += dt * 20; this.tail.rotation.x += dt * 10;
+    this.puff(true);
+    const gy = Math.max(g.world.groundAt(this.x, this.z), g.world.waterAt ? g.world.waterAt(this.x, this.z) : -99);
+    if (this.y <= gy + 0.4) {
+      g.fx.explosion(this.x, gy + 1.5, this.z, 1.5);
+      g.blast(this.x, this.z, 10, this, true);
+      this.remove();
+    }
+  }
+  // Smoke when badly hit (and a thick trail as it falls).
+  puff(falling) {
+    const g = this.game;
+    if (!falling && this.health > this.maxHealth * 0.5) return;
+    this.smokeT = (this.smokeT || 0) - 1;
+    if (this.smokeT > 0) return;
+    this.smokeT = falling ? 1 : this.health < this.maxHealth * 0.25 ? 2 : 4;
+    const P = g.skids ? g.skids.smoke : g.fx.puffs, c = falling ? 0.1 : 0.22;
+    P.emit(this.x - Math.sin(this.yaw) * 2, this.y + 2.6, this.z - Math.cos(this.yaw) * 2, (Math.random() - 0.5), 1.2 + Math.random(), (Math.random() - 0.5), c, c, c, 1.8, 1.2);
+    if (falling && Math.random() < 0.5) g.fx.sparks.emit(this.x, this.y + 2.2, this.z, (Math.random() - 0.5) * 4, Math.random() * 3, (Math.random() - 0.5) * 4, 1, 0.55, 0.15, 0.5);
+  }
+  // v13.1: a gunner leans out and fires at HIS helicopter / plane (never at him on foot - the searchlight is enough).
+  gunner(dt) {
+    const g = this.game, P = g.player, pc = g.driving.car;
+    if (this.leaving || !P.inCar || !pc || !pc.flies || P.dead || pc.exploded) return;
+    const d = Math.hypot(pc.x - this.x, (pc.y || 0) - this.y, pc.z - this.z);
+    this.gunT -= dt;
+    if (d > 95 || this.gunT > 0) return;
+    this.burstN = (this.burstN || 0) + 1;
+    this.gunT = this.burstN % 6 === 0 ? 2.6 : 0.14;
+    const hit = Math.random() < 0.4 - d * 0.002, m = hit ? 0 : 1;
+    _from.set(this.x, this.y + 1.2, this.z);
+    _hd.set(pc.x + (Math.random() - 0.5) * 8 * m, (pc.y || 0) + 1 + (Math.random() - 0.5) * 4 * m, pc.z + (Math.random() - 0.5) * 8 * m);
+    g.fx.tracer(_from, _hd, 0.8);
+    g.audio.gunshot('rifle', Math.max(0.1, 1 - dist(this.x, this.z, g.camera.position.x, g.camera.position.z) / 120), g.audio.spot(this.x, this.z, 120));
+    if (hit) { pc.takeDamage(2.5); P.takeDamage(3, this.x, this.z, 'heli'); }
+  }
+
   update(dt) {
     const g = this.game, D = g.dispatch, T = D.target;
+    if (this.down) { this.fall(dt); return; }
+    this.puff(false);
+    this.gunner(dt);
     let gx, gz, max = 24;
     if (this.leaving) {
       this.leaveT += dt;
@@ -1285,4 +1363,4 @@ function makeTorch() {
 }
 
 // v11: Neta's helicopter (mission 46) uses the same model.
-export { heliModel, ROTOR as HELI_ROTOR, TAIL_ROTOR as HELI_TAIL, DARK as HELI_DARK };
+export { heliModel, ROTOR as HELI_ROTOR, TAIL_ROTOR as HELI_TAIL, DARK as HELI_DARK, Helicopter };
