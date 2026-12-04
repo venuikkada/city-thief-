@@ -93,6 +93,7 @@ export class Music {
   schedule() {
     const ctx = this.ctx;
     if (ctx.state !== 'running') return;
+    this.lastSched = performance.now();   // v13.1: the audio manager restarts music that stopped moving
     // v10.4: the game stuttered (a slow frame on a phone, the tab hidden): skip the missed beats instead of
     // playing them all at once - that burst of drums and notes sounded like noise.
     if (this.nextT < ctx.currentTime - 0.03) {
@@ -100,8 +101,10 @@ export class Music {
       while (this.nextT < ctx.currentTime) { this.nextT += dur; this.step++; if (this.step % 16 === 0) this.bar++; }
     }
     while (this.nextT < ctx.currentTime + 0.12) {
-      if (this.step % 16 === 0 && this.want !== this.level) { this.level = this.want; this.applyLevel(); }
-      this.play(this.step % 16, this.nextT);
+      // v13.1: a new level crossfades over one bar (the old parts fade out while the new ones fade in)
+      if (this.step % 16 === 0 && this.want !== this.level) { this.prevLevel = this.level; this.fadeK = 0; this.level = this.want; this.applyLevel(); }
+      try { this.play(this.step % 16, this.nextT); } catch (e) { /* one bad note never stops the music */ }
+      if (this.fadeK < 1) this.fadeK = Math.min(1, this.fadeK + 1 / 16);
       this.nextT += 60 / this.bpm / 4;
       this.step++;
       if (this.step % 16 === 0) this.bar++;
@@ -110,29 +113,31 @@ export class Music {
 
   play(s, t) {
     if (this.quiet || this.radioOn) return;   // another drum (the baraat) is playing / v13: the car radio
-    const L = this.level;
+    const L = this.level, k = this.fadeK ?? 1, L0 = this.prevLevel ?? L;
+    const w = (on) => (on(L) ? k : 0) + (on(L0) ? 1 - k : 0);   // v13.1 crossfade weight of a part
+    const wB = w((x) => x >= 1), wM = w((x) => x <= 1), wD = w((x) => x >= 2);
     // Tabla always (quieter in big fights where the drums take over).
     const tb = TABLA[s];
-    const tv = L >= 3 ? 0.35 : 0.7;
+    const tv = (L >= 3 ? 0.35 : 0.7) * k + (L0 >= 3 ? 0.35 : 0.7) * (1 - k);
     if (tb === 'B') this.bayan(t, 0.5 * tv); else if (tb === 'd') this.dayan(t, (s % 4 === 3 ? 0.25 : 0.38) * tv);
-    if (L >= 1) {
-      if (s % 2 === 1) this.hat(t, L >= 2 ? 0.12 : 0.07, 0.03);
+    if (wB > 0.04) {
+      if (s % 2 === 1) this.hat(t, (L >= 2 ? 0.12 : 0.07) * wB, 0.03);
       const b = BASS[s];
-      if (b >= 0 && (L >= 2 || s % 4 === 0)) this.bass(t, hz(b), 60 / this.bpm / 4 * 1.8, L >= 3 ? 0.32 : 0.24, L >= 3);
+      if (b >= 0 && (L >= 2 || s % 4 === 0)) this.bass(t, hz(b), 60 / this.bpm / 4 * 1.8, (L >= 3 ? 0.32 : 0.24) * wB, L >= 3);
     }
     // Exploring / mission: a plucked melody (rests every 4th bar so it breathes).
-    if (L <= 1 && this.bar % 4 !== 3) {
+    if (wM > 0.04 && this.bar % 4 !== 3) {
       const m = (this.bar % 8 < 4 ? MELODY : MELODY2)[(this.bar % 2) * 16 + s];
-      if (m >= 0) this.pluck(t, hz(m, 2), L === 0 ? 0.2 : 0.15);
+      if (m >= 0) this.pluck(t, hz(m, 2), (L === 0 ? 0.2 : 0.15) * wM);
     }
-    if (L >= 2) {
+    if (wD > 0.04) {
       const dh = DHOL[s];
-      if (dh === 'D') this.dhol(t, L >= 3 ? 0.42 : 0.36, false); else if (dh === 't') this.dhol(t, 0.22, true);
-      if ((L >= 3 ? KICK3 : KICK)[s]) this.kick(t, 0.9);
-      if (SNARE[s]) this.snare(t, 0.5);
+      if (dh === 'D') this.dhol(t, (L >= 3 ? 0.42 : 0.36) * wD, false); else if (dh === 't') this.dhol(t, 0.22 * wD, true);
+      if ((L >= 3 ? KICK3 : KICK)[s]) this.kick(t, 0.9 * wD);
+      if (SNARE[s]) this.snare(t, 0.5 * wD);
       if (s % 2 === 0) {
         const n = LEAD[(this.bar % 2) * 8 + s / 2];
-        if (this.bar % 4 < 3 || s < 8) this.lead(t, hz(n, 2), 60 / this.bpm / 2 * 0.9, 0.06);
+        if (this.bar % 4 < 3 || s < 8) this.lead(t, hz(n, 2), 60 / this.bpm / 2 * 0.9, 0.06 * wD);
       }
     }
   }

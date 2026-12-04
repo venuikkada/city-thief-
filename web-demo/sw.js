@@ -1,4 +1,4 @@
-// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version 10b680d702.
+// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version f6429d33bf.
 // v13: each file has a hash of its contents - an update downloads only the files that changed.
 const CACHE = 'citythief-files';
 const FILES = {
@@ -135,7 +135,8 @@ const FILES = {
   "./src/ambient.js": "76f91626ed",
   "./src/animals.js": "646dafe19a",
   "./src/atmosphere.js": "cf56f869ec",
-  "./src/audio.js": "efca6a84d5",
+  "./src/audio.js": "d312bba45f",
+  "./src/audioman.js": "7b042f6ffe",
   "./src/characters.js": "5f856e14b7",
   "./src/collect.js": "9ae99de1d1",
   "./src/controls.js": "51a63aaaae",
@@ -158,14 +159,14 @@ const FILES = {
   "./src/landmarks.js": "2333de6f52",
   "./src/layout.js": "b7e2ee976f",
   "./src/loot.js": "ced5d86117",
-  "./src/main.js": "f7d656c233",
+  "./src/main.js": "bdcc2670f4",
   "./src/mcars.js": "f7cf6261d1",
   "./src/mela.js": "600c2fc23d",
   "./src/mesh.js": "18b4f7c5a8",
   "./src/missions.js": "673338aa45",
   "./src/missions2.js": "ed0258c3d9",
   "./src/mkit.js": "be9228a62b",
-  "./src/music.js": "6f944f1a17",
+  "./src/music.js": "ce29c90be4",
   "./src/nav.js": "873dc24ba1",
   "./src/phone.js": "2864da8d04",
   "./src/photo.js": "b39e25f0ab",

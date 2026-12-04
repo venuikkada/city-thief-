@@ -12,6 +12,7 @@ import { SFX_LIST } from './sfxlist.js';
 import { SYNTH, synthesize } from './synth.js';
 
 const MASTER = 0.95;   // v11.4: overall loudness (was 0.7)
+const MAX_SOUNDS = 24;  // v13.1: sounds at once (music and voice not counted)
 const GUN_SAMPLE = { pistol: 'gun_pistol', gold: 'gun_gold', smg: 'gun_smg', rifle: 'gun_rifle', dmr: 'gun_dmr', sniper: 'gun_sniper', shotgun: 'gun_shotgun' };
 const GUN_VOL = { pistol: 0.8, gold: 0.85, smg: 0.62, rifle: 0.78, dmr: 0.85, sniper: 1, shotgun: 0.95 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -109,11 +110,33 @@ export class GameAudio {
     this.reverbIn.connect(conv).connect(this.reverbOut).connect(this.master);
   }
 
+  // v13.1: at most ~24 sounds at once (phones crackle and drop sound with more). A new sound past the limit takes
+  // the place of the quietest one playing - or is skipped when it is the quietest. Music, voice and the steady
+  // loops (engine, rain, siren) never count and are never cut.
+  admit(vol, len) {
+    const now = this.ctx.currentTime, L = this.live || (this.live = []);
+    for (let i = L.length - 1; i >= 0; i--) if (L[i].end <= now) L.splice(i, 1);
+    if (L.length >= MAX_SOUNDS) {
+      let q = 0; for (let i = 1; i < L.length; i++) if (L[i].vol < L[q].vol) q = i;
+      if (L[q].vol > vol) { this.dropped = (this.dropped || 0) + 1; return false; }
+      L[q].cut(); L.splice(q, 1); this.dropped = (this.dropped || 0) + 1;
+    }
+    this.liveNext = { vol, end: now + len };
+    return true;
+  }
+  track(src, gain) {
+    const e = this.liveNext; if (!e) return;
+    this.liveNext = null;
+    e.cut = () => { try { const t = this.ctx.currentTime; gain.gain.cancelScheduledValues(t); gain.gain.setTargetAtTime(0, t, 0.012); src.stop(t + 0.05); } catch (err) { /* already ended */ } };
+    this.live.push(e);
+  }
+
   // Play a recording. o: { vol, rate, vary (random pitch), pan (-1..1), lp (Hz), wet (echo 0..1), dest, when }
   play(name, o = {}) {
     if (!this.enabled) return null;
     const list = this.buf[name];
     if (!list || !list.length) return null;
+    if (!this.admit(o.vol ?? 1, (o.when || 0) + list[0].duration / (o.rate || 1) + 0.05)) return null;
     const ctx = this.ctx, t = ctx.currentTime + (o.when || 0);
     let k = Math.floor(Math.random() * list.length);
     if (list.length > 1 && k === this.lastVar[name]) k = (k + 1) % list.length;   // never the same one twice in a row
@@ -125,6 +148,7 @@ export class GameAudio {
     const g = ctx.createGain(); g.gain.value = o.vol ?? 1; node.connect(g); node = g;
     if (o.pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(o.pan, -1, 1); node.connect(p); node = p; }
     node.connect(o.dest || this.master);
+    this.track(src, g);
     if (o.wet && this.reverbIn) { const sg = ctx.createGain(); sg.gain.value = o.wet * (this.wetK ?? 1); g.connect(sg).connect(this.reverbIn); }   // v13: more echo between buildings, less in open country
     src.start(t);
     return { src, g };
@@ -289,7 +313,7 @@ export class GameAudio {
 
   // Short burst of filtered noise (used for shots, impacts, crashes).
   burst(volume, freqFrom, freqTo, length, type = 'lowpass') {
-    if (!this.enabled || volume <= 0.01) return;
+    if (!this.enabled || volume <= 0.01 || !this.admit(volume, length + 0.05)) return;
     const ctx = this.ctx, now = ctx.currentTime;
     const src = ctx.createBufferSource(); src.buffer = this.noiseBuf; src.loop = length > 0.5;   // long rumbles loop the noise
     const f = ctx.createBiquadFilter(); f.type = type;
@@ -300,15 +324,17 @@ export class GameAudio {
     gn.gain.exponentialRampToValueAtTime(0.001, now + length);
     src.connect(f).connect(gn).connect(this.master);
     src.start(now); src.stop(now + length + 0.05);
+    this.track(src, gn);
   }
 
   thump(volume, freq, length) {
-    if (!this.enabled || volume <= 0.01) return;
+    if (!this.enabled || volume <= 0.01 || !this.admit(volume, length + 0.05)) return;
     const ctx = this.ctx, now = ctx.currentTime;
     const o = ctx.createOscillator(); o.type = 'sine';
     o.frequency.setValueAtTime(freq, now); o.frequency.exponentialRampToValueAtTime(Math.max(45, freq * 0.55), now + length);
     const gn = ctx.createGain(); gn.gain.setValueAtTime(volume, now); gn.gain.exponentialRampToValueAtTime(0.001, now + length);
     o.connect(gn).connect(this.master); o.start(now); o.stop(now + length + 0.05);
+    this.track(o, gn);
   }
 
   // Each gun has its own real recording. volume < 1 = further away: duller, more echo, plus the

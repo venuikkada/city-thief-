@@ -37,6 +37,8 @@ import { Interiors } from './interiors.js';
 import { Cylinders, Bombs } from './stunts.js';
 import { Ambience } from './ambience.js';
 import { Voice } from './voice.js';
+import { AudioManager, guard } from './audioman.js';
+guard(GameAudio, 'audio'); guard(Music, 'music'); guard(Radio, 'radio'); guard(Ambience, 'ambience'); guard(Voice, 'voice');   // v13.1: sound problems never stop the game
 import { LayoutEditor, applyLayout } from './layout.js';
 import { inNavapur, TOWNS } from './geo.js';
 import { LANGS, setLang, getLang, t as tr, applyLanguage, howGuide, howLine } from './i18n.js';
@@ -1646,17 +1648,15 @@ $('btn-story').addEventListener('click', () => { renderMissionList(); game.showS
 $('btn-free').addEventListener('click', () => game.startFreeRoam());
 $('btn-job').addEventListener('click', () => { if ((game.save.unlocked || 1) < DAILY_UNLOCK) { game.hud.toast('Aaj ka Kaam unlocks after mission 5'); return; } game.startMission(DAILY_ID); });
 // v10.7: every touch, key and return to the game wakes the sound up (phones can pause it at any time).
-const wakeAudio = () => game.audio.wake();
 $('sound-alert').addEventListener('click', () => {
   const A = game.audio, N = window.AndroidTTS;
   try { if (!A.ctx) A.start(); A.wake(); } catch (e) { /* */ }
   try { if (N && N.volumeUp) N.volumeUp(); } catch (e) { /* old app */ }
   A.needsTap = false; game.checkSound();
 });
-for (const ev of ['pointerdown', 'touchstart', 'keydown']) document.addEventListener(ev, wakeAudio, { capture: true, passive: true });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeAudio(); });
-window.addEventListener('focus', wakeAudio);
-window.__wakeAudio = wakeAudio;   // the Android app calls it after the phone's voice speaks and when the app comes back
+// v13.1: ONE audio manager unlocks, wakes, checks (every 2 s) and keeps alive the sound, music and voice (audioman.js).
+game.audioMan = new AudioManager(game, () => !!settings.sound);
+window.__wakeAudio = () => game.audioMan.wake('app');   // the Android app calls it after the phone's voice speaks and when the app comes back
 // TEST SOUND (settings): a gunshot, footsteps and a car horn - and what to do if nothing is heard.
 $('btn-testsound').addEventListener('click', () => {
   const A = game.audio;
