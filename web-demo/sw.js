@@ -1,13 +1,13 @@
-// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version 885d6b7a5d.
+// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version 046f98e047.
 // v13: each file has a hash of its contents - an update downloads only the files that changed.
 const CACHE = 'citythief-files';
 const FILES = {
   "./assets/CREDITS.txt": "2be31bd0f5",
-  "./assets/icons/icon-180.png": "87a75a1cc6",
-  "./assets/icons/icon-192.png": "ef387a7e23",
+  "./assets/icons/icon-180.png": "a03162d0d7",
+  "./assets/icons/icon-192.png": "5d38052eb1",
   "./assets/icons/icon-32.png": "14da577cbc",
-  "./assets/icons/icon-512.png": "3f567a6aa6",
-  "./assets/icons/icon-maskable-512.png": "6699efff51",
+  "./assets/icons/icon-512.png": "5b2678e9ec",
+  "./assets/icons/icon-maskable-512.png": "a9eb086e58",
   "./assets/logo-emblem.webp": "7dd1a76048",
   "./assets/people/anim_f.glb": "22b29c8052",
   "./assets/people/anim_m.glb": "cdd1fa8139",
