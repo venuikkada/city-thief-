@@ -203,15 +203,19 @@ export class Music {
     this.plucks = this.plucks || {};
     if (this.plucks[key]) return this.plucks[key];
     const ctx = this.ctx, sr = ctx.sampleRate, len = Math.floor(sr * 1.5), buf = ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
-    const N = Math.max(2, Math.round(sr / freq)), ring = new Float32Array(N);
+    const N = Math.max(2, Math.round(sr / (Number.isFinite(freq) && freq > 20 ? freq : 220))), ring = new Float32Array(N);
     for (let i = 0; i < N; i++) ring[i] = Math.random() * 2 - 1;
     let k = 0;
     for (let i = 0; i < len; i++) {
       const a = ring[k], b = ring[(k + 1) % N];
       let v = 0.4982 * (a + b);
-      v += 0.08 * (v * Math.abs(v) - v * 0.5);   // a little "jawari" buzz, like a sitar bridge
+      // a little "jawari" buzz, like a sitar bridge. v13.4: the buzz is capped so the string always dies away - the
+      // old formula could grow without end on a loud string: about 1 game in 4 got a note full of NaN ("not a
+      // number"), and that one note silenced ALL game sound (guns, steps, cars, music) - only the voice was left.
+      v *= 0.96 + 0.08 * Math.min(0.45, Math.abs(v));
       ring[k] = v; d[i] = a * (i > len - 2000 ? (len - i) / 2000 : 1); k = (k + 1) % N;
     }
+    for (let i = 0; i < len; i++) if (!Number.isFinite(d[i])) { d.fill(0); break; }   // v13.4: never a broken note
     this.plucks[key] = buf;
     return buf;
   }

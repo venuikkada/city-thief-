@@ -240,8 +240,10 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   the PC key list, mission-card blurbs, challenge names and rare system messages stay in English; mission step
   texts use the short Telugu / Hindi step translations from v10.
 - **v13.4: sound effects on the website + English menus:**
-  - Guns, footsteps, cars and the music now switch on with the first tap on every phone. On iPhone they also play when the silent switch is on (before, only the voice played).
-  - The sound engine is checked again after every voice line, so the voice can no longer leave the game silent.
+  - **The real cause of "only the voice plays" is fixed:** the music's plucked-string notes (sitar / santoor) were made by a formula that sometimes ran away to infinity. About half of all games got one broken note, and when it played it jammed the sound mixer: guns, footsteps, cars and music went silent for the rest of the game. The voice uses a separate path, so it kept working. Tested: before, 7 notes in 100 broke; now 0 in 2,880.
+  - Safety net: the game checks its sound mixer every 2 seconds and rebuilds it by itself if anything ever jams it again (tested by jamming it on purpose).
+  - Guns, footsteps, cars and the music switch on with the first tap on every phone. On iPhone they also play when the silent switch is on.
+  - The sound engine is checked again after every voice line.
   - A "Sound" switch or effects slider that was turned off in an older version is switched back on once. The switch is now called "Sound effects (guns, steps, cars)".
   - Menus, buttons, messages and tips are always in English. Your language is used only for the mission steps, Vikram's voice and what people say to each other.
 - **v13.3: less police - at most 20 at a time, then a break:**

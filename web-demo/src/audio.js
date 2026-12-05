@@ -70,6 +70,7 @@ export class GameAudio {
       const put = (name, sr, data) => {
         if (!todo.has(name)) return;
         try {
+          for (const d of data) for (let i = 0; i < d.length; i++) if (!Number.isFinite(d[i])) throw new Error('bad samples');   // v13.4: a broken sound stays out
           const b = this.ctx.createBuffer(data.length, data[0].length, sr);
           data.forEach((d, c) => b.getChannelData(c).set(d));
           this.buf[name] = [b];
@@ -217,6 +218,7 @@ export class GameAudio {
     this.main = ctx.createGain(); this.musicBus = ctx.createGain();
     this.master.connect(this.main); this.musicBus.connect(this.main);
     this.main.connect(hp).connect(lim).connect(ctx.destination);
+    this.probe = ctx.createAnalyser(); this.probe.fftSize = 512; lim.connect(this.probe);   // v13.4: poisoned() listens here
     this.setVolumes(this.vols);
 
     // City rumble: filtered noise.
@@ -301,6 +303,17 @@ export class GameAudio {
     if (this.engineOn) { this.engineOn = false; this.engine(true); }
     this.rebuilds = (this.rebuilds || 0) + 1;
     if (this.onRebuild) this.onRebuild();
+  }
+  // v13.4: one broken sample (NaN, "not a number") anywhere in the mix jams the filters and the limiter for good:
+  // no guns, steps, cars or music any more, only the voice (it does not go through here). The audio manager asks
+  // every 2 s; a jammed engine is built again (at most 5 times a game, never twice in 10 s).
+  poisoned() {
+    const an = this.probe, c = this.ctx;
+    if (!an || !c || c.state !== 'running' || !this.enabled) return false;
+    const d = this.probeBuf || (this.probeBuf = new Float32Array(an.fftSize));
+    an.getFloatTimeDomainData(d);
+    for (let i = 0; i < d.length; i++) if (!Number.isFinite(d[i])) return true;
+    return false;
   }
   // Every frame while playing: the sound clock must move. Not running -> wake it; dead for ~4 s -> rebuild.
   watchdog() {

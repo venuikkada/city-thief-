@@ -106,6 +106,15 @@ export class AudioManager {
       const c = A && A.ctx;
       if (c && c.state !== 'running' && c.state !== 'closed') { A.wake(); this.stats.resumes++; }
     } catch (e) { /* fine */ }
+    // 1b) v13.4: a broken sample jammed the mix (only the voice was left) -> a fresh sound engine.
+    try {
+      if (A && A.poisoned && A.poisoned() && (this.stats.unjams || 0) < 5 && now - (this.unjamAt || -1e9) > 10000) {
+        this.unjamAt = now; this.stats.unjams = (this.stats.unjams || 0) + 1;
+        for (const M of [g.music, g.radio]) if (M) M.plucks = null;   // made again (cleanly) in the new engine
+        console.warn('[audio] the mix was jammed by a broken sample - sound engine rebuilt');
+        A.rebuild();
+      }
+    } catch (e) { /* fine */ }
     // 2) The music: never silent while playing. Stopped (ended / failed / its timer gone) -> start it again.
     try {
       const M = g.music, run = A && A.enabled && A.ctx && A.ctx.state === 'running';
