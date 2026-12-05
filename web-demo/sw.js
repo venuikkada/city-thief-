@@ -1,4 +1,4 @@
-// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version 2a84bcbd5a.
+// City Thief offline cache (made by tools/make-sw.py - do not edit by hand). Version a015a0b42f.
 // v13: each file has a hash of its contents - an update downloads only the files that changed.
 const CACHE = 'citythief-files';
 const FILES = {
@@ -112,8 +112,8 @@ const FILES = {
   "./assets/sfx/whiz.mp3": "6933113504",
   "./assets/sky/sky_256.hdr": "afacf90268",
   "./assets/tex/waternormals.jpg": "5002479bc9",
-  "./css/game.css": "7dbed0e82d",
-  "./index.html": "457cb923c0",
+  "./css/game.css": "d31210198f",
+  "./index.html": "9af1f45405",
   "./js/vendor/THREE-LICENSE.txt": "ab826c12f6",
   "./js/vendor/addons/libs/meshopt_decoder.module.js": "56d88825d1",
   "./js/vendor/addons/loaders/GLTFLoader.js": "be14318c78",
@@ -137,8 +137,8 @@ const FILES = {
   "./src/ambient.js": "76f91626ed",
   "./src/animals.js": "646dafe19a",
   "./src/atmosphere.js": "cf56f869ec",
-  "./src/audio.js": "d312bba45f",
-  "./src/audioman.js": "7b042f6ffe",
+  "./src/audio.js": "f9552ac0c3",
+  "./src/audioman.js": "8d1ee317d3",
   "./src/characters.js": "5f856e14b7",
   "./src/collect.js": "9ae99de1d1",
   "./src/controls.js": "51a63aaaae",
@@ -154,8 +154,8 @@ const FILES = {
   "./src/geo.js": "8f17290100",
   "./src/hard11.js": "62dc84457e",
   "./src/heligun.js": "8483fb95c2",
-  "./src/hud.js": "901dc1a550",
-  "./src/i18n.js": "4a72e2f426",
+  "./src/hud.js": "4b6c4ad8b6",
+  "./src/i18n.js": "d33b8b7937",
   "./src/interact.js": "7a26ea12db",
   "./src/interiors.js": "fa4609a9bd",
   "./src/jobs.js": "e70d9cf745",
@@ -163,14 +163,14 @@ const FILES = {
   "./src/landmarks.js": "08ff9e18c5",
   "./src/layout.js": "b7e2ee976f",
   "./src/loot.js": "ced5d86117",
-  "./src/main.js": "aeb3253435",
+  "./src/main.js": "e84c657a3c",
   "./src/mcars.js": "f7cf6261d1",
   "./src/mela.js": "600c2fc23d",
   "./src/mesh.js": "18b4f7c5a8",
   "./src/missions.js": "c7e2e51d05",
   "./src/missions2.js": "ed0258c3d9",
   "./src/mkit.js": "be9228a62b",
-  "./src/music.js": "ce29c90be4",
+  "./src/music.js": "b51b979ff4",
   "./src/nav.js": "873dc24ba1",
   "./src/phone.js": "2864da8d04",
   "./src/photo.js": "b39e25f0ab",
@@ -210,7 +210,7 @@ const FILES = {
   "./src/traffic.js": "6ae54c3b84",
   "./src/util.js": "525b17eeb2",
   "./src/vehicles.js": "fbc67ba314",
-  "./src/voice.js": "ae2ae4f342",
+  "./src/voice.js": "6a9060686d",
   "./src/weapons.js": "5aabaaf7e4",
   "./src/world.js": "bc07c7eb99"
   };
