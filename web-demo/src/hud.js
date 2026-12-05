@@ -417,7 +417,7 @@ export class Hud {
   // A one-time tip card (main.js tipOnce decides when).
   showTip(title, text) {
     if (!this.el.tip) return;
-    this.el.tipTitle.textContent = trLine(title); this.el.tipText.textContent = trLine(text);
+    this.el.tipTitle.textContent = title; this.el.tipText.textContent = text;   // v13.4: tips are English (menus / help)
     this.el.tip.classList.remove('hidden'); this.tipT = 9;
   }
   // White X = hit, yellow = headshot, red = kill.

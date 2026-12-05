@@ -235,7 +235,7 @@ export class Voice {
     return true;
   }
 
-  done() { this.cur = null; this.busyUntil = 0; }
+  done() { const was = !!this.cur; this.cur = null; this.busyUntil = 0; if (was && this.onDone) this.onDone(); }   // v13.4: onDone - the audio manager checks the game sound
   // v13.1: the player tapped the subtitle - stop this story line only (queued lines and the next task stay).
   skip() { if (!this.cur || this.cur.prio !== 3) return; this.done(); try { if (this.native) this.native.stop(); else if (this.web) this.web.cancel(); } catch (e) { /* ignore */ } }
 

@@ -851,8 +851,8 @@ body.editing #btn-sight { display: flex !important; }
 
 /* ===================== v9.3: languages ===================== */
 /* Indian scripts: letter spacing breaks the joined letters, and italics look wrong. */
-body.lang-in, body.lang-in * { letter-spacing: 0 !important; }
-body.lang-in .mode b, body.lang-in .big-btn, body.lang-in .play-btn b, body.lang-in h2, body.lang-in #big-msg { font-style: normal; }
+/* v13.4: menus are English; only the mission box, the how-to box, subtitles, speech bubbles and toasts carry Indian scripts */
+body.lang-in :is(#mission-panel, #mission-card, #howbox, #subtitle, #toast, .bubble), body.lang-in :is(#mission-panel, #mission-card, #howbox, #subtitle, #toast, .bubble) * { letter-spacing: 0 !important; }
 /* v13.1: the action buttons keep their short English words (no tiny translated labels) */
 .lang-chip { display: flex; align-items: center; gap: 6px; padding: 8px 12px; cursor: pointer; font: inherit; font-size: 14px; font-weight: 800; }
 .lang-chip .globe { font-size: 16px; }

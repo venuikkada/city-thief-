@@ -43,7 +43,7 @@ import { AudioManager, guard } from './audioman.js';
 guard(GameAudio, 'audio'); guard(Music, 'music'); guard(Radio, 'radio'); guard(Ambience, 'ambience'); guard(Voice, 'voice');   // v13.1: sound problems never stop the game
 import { LayoutEditor, applyLayout } from './layout.js';
 import { inNavapur, TOWNS } from './geo.js';
-import { LANGS, setLang, getLang, firstLang, trLine, t as tr, applyLanguage, howGuide, howLine } from './i18n.js';
+import { LANGS, setLang, getLang, firstLang, t as tr, applyLanguage, howGuide, howLine } from './i18n.js';
 import { FreeWorld } from './freeworld.js';
 import { Streamer } from './stream.js';
 import { Regions } from './regions.js';
@@ -82,9 +82,16 @@ function loadSettings() {
 const settings = loadSettings();
 // v13.1: the first launch uses the phone's language (Telugu / Hindi / else English); Settings > Language changes it.
 if (settings.lang === undefined) { settings.lang = firstLang(); try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* fine */ } }
-setLang(settings.lang || 'en');   // story, people, tips, menus (Hindi / Telugu), Vikram's reminders (all languages)
+setLang(settings.lang || 'en');   // v13.4: mission steps, Vikram's voice, what people say (menus stay English)
 if (settings.v !== 5) { settings.drive = 'buttons'; settings.music = true; settings.v = 5; }   // v5: arrow buttons for cars by default
 if (!settings.v12) { settings.time = 'live'; settings.v12 = 1; }   // v12: the day/night clock runs in free roam
+// v13.4: "only the voice plays" - a Sound switch or effects slider turned off in an older version stays off for good.
+// Switch the effects back on once (the player can still turn them off again in Settings).
+if (!settings.v134) {
+  settings.sound = true; settings.v134 = 1;
+  for (const k of ['volMaster', 'volSfx']) if (!(Number(settings[k]) >= 0.35)) settings[k] = 1;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* fine */ }
+}
 const params = new URLSearchParams(location.search);
 const mem = navigator.deviceMemory || 8;
 // v12: AUTO graphics - picked from the phone's memory, cores and graphics chip (Settings can change it).
@@ -1456,7 +1463,7 @@ const LOAD_TIPS = [
   'Rain makes the roads slippery - brake early.',
 ];
 let loadTipI = Math.floor(Math.random() * LOAD_TIPS.length);
-const showLoadTip = () => { const e = $('load-tip'); if (e) e.textContent = '💡 ' + trLine(LOAD_TIPS[loadTipI++ % LOAD_TIPS.length]); };
+const showLoadTip = () => { const e = $('load-tip'); if (e) e.textContent = '💡 ' + LOAD_TIPS[loadTipI++ % LOAD_TIPS.length]; };   // v13.4: English
 showLoadTip();
 const loadTipTimer = setInterval(showLoadTip, 3500);
 game.load((p) => { const pc = Math.round(p * 100) + '%'; $('load-bar').style.width = pc; const e = $('load-pct'); if (e) e.textContent = pc; })
@@ -1747,7 +1754,7 @@ $('btn-skip').addEventListener('click', () => { if (game.intro) game.intro.skip(
 const SITE_URL = 'https://worldly-mediumturquoise-anteater-68.hostingersite.com';
 const PLAY_URL = /^https?:$/.test(location.protocol) && !/appassets|localhost/.test(location.host) ? location.origin : SITE_URL;
 const waLink = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
-$('btn-feedback').href = waLink(`CITY THIEF feedback (v13.3)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
+$('btn-feedback').href = waLink(`CITY THIEF feedback (v13.4)\nRating (1-5): \nWhat I liked: \nWhat to fix: \nMy phone / PC: \nPlay: ${PLAY_URL}`);
 $('btn-share').href = waLink(`Play CITY THIEF - a free 3D Indian crime game by Venu Brushwood. 76 missions, police chases, walk into any shop. No download needed: ${PLAY_URL}`);
 
 // ---------- App: install, full screen, offline (v8) ----------

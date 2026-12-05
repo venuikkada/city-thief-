@@ -7,6 +7,34 @@
 //  - at most ~24 sounds play at once (audio.js admit(): the quietest one makes room - never music or voice)
 //  - every method of the audio classes runs inside try/catch (guard): a sound problem never stops the game
 const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
+const isIOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
+// v13.4: "only the voice plays, no guns / steps / cars". An iPhone's ring/silent switch silences web game sound
+// but not the voice. Tell the phone this game PLAYS sound (newer iPhones), and on older iPhones keep a silent
+// sound playing (it does the same). Only on a tap, only while the sound is on.
+export function playbackSession() {
+  try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) { /* not there */ }
+}
+let silentEl = null;
+function silentLoop(on) {
+  if (!isIOS || typeof document === 'undefined') return;
+  try {
+    if (!silentEl) {
+      if (!on) return;
+      const n = 4000, b = new Uint8Array(44 + n), v = new DataView(b.buffer);   // 0.5 s of silence (8 kHz, 8-bit WAV)
+      const put = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+      put(0, 'RIFF'); v.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); put(36, 'data'); v.setUint32(40, n, true);
+      b.fill(128, 44);
+      let bin = ''; for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]);
+      silentEl = document.createElement('audio');
+      silentEl.setAttribute('playsinline', ''); silentEl.setAttribute('x-webkit-airplay', 'deny');
+      silentEl.loop = true; silentEl.preload = 'auto'; silentEl.disableRemotePlayback = true;
+      silentEl.src = 'data:audio/wav;base64,' + btoa(bin);
+    }
+    if (on) { if (silentEl.paused) { const r = silentEl.play(); if (r && r.catch) r.catch(() => {}); } } else if (!silentEl.paused) silentEl.pause();
+  } catch (e) { /* fine */ }
+}
 
 // Wrap every method of a class in try/catch (getters too are left alone). A failure is reported once (warning).
 const told = new Set();
@@ -32,8 +60,13 @@ export class AudioManager {
   constructor(game, soundOn) {
     this.game = game; this.soundOn = soundOn || (() => true);
     this.stats = { checks: 0, resumes: 0, musicRestarts: 0, speechFixes: 0, wakes: 0 };
-    const tap = () => this.wake('tap');
-    for (const ev of ['pointerdown', 'touchstart', 'touchend', 'keydown', 'click']) document.addEventListener(ev, tap, { capture: true, passive: true });
+    // v13.4: a finger going DOWN may only resume the sound; a finger going UP, a click or a key is the real "tap"
+    // that phones need to switch the sound on (an engine made on finger-down can stay silent).
+    const press = () => this.wake('press'), tap = () => this.wake('tap');
+    for (const ev of ['pointerdown', 'touchstart']) document.addEventListener(ev, press, { capture: true, passive: true });
+    for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) document.addEventListener(ev, tap, { capture: true, passive: true });
+    // v13.4: after every voice line the sound engine is checked at once (a phone's voice can pause the game sound)
+    if (game.voice) game.voice.onDone = () => this.wake('voice');
     document.addEventListener('visibilitychange', () => (document.hidden ? this.away() : this.wake('visible')));
     window.addEventListener('focus', () => this.wake('focus'));
     window.addEventListener('pageshow', () => this.wake('pageshow'));
@@ -44,6 +77,7 @@ export class AudioManager {
   // The game went to the background (minimised, a call, another tab): clear the phone voice so it can't get stuck.
   away() {
     this.awayAt = performance.now();
+    silentLoop(false);
     try { const v = this.game.voice; if (v && v.web) { v.web.cancel(); if (v.done) v.done(); } } catch (e) { /* fine */ }
   }
 
@@ -51,12 +85,15 @@ export class AudioManager {
   wake(why) {
     const g = this.game, A = g.audio;
     this.stats.wakes++;
+    const tap = why === 'tap', on = this.soundOn();
     try {
-      if (A && !A.ctx && why === 'tap' && this.soundOn()) A.start();   // the first tap unlocks the sound
-      if (A && A.ctx) A.wake();
+      if (tap && on) { playbackSession(); silentLoop(true); }
+      if (A && !A.ctx && tap && on) A.start();   // the first tap unlocks the sound
+      if (A && A.ctx) A.wake(tap);
     } catch (e) { /* fine */ }
+    if (!on) silentLoop(false);
     try { const s = g.voice && g.voice.web; if (s && s.paused && g.mode !== 'paused') s.resume(); } catch (e) { /* fine */ }
-    if (why !== 'tap') { try { this.check(); } catch (e) { /* fine */ } }
+    if (!tap && why !== 'press') { try { this.check(); } catch (e) { /* fine */ } }
   }
 
   // Every 2 s (and on every return): is everything still playing?

@@ -1,7 +1,7 @@
 // Languages: English + 9 Indian languages (everyday, spoken style - not textbook words).
 // v13.1: in Hindi and Telugu EVERYTHING is in that language - story lines (subtitles + voices), people,
 // tips and menus (dlg131.js). The other 7 languages: Vikram's reminders, the task box and people's voices.
-import { DLG, MENU } from './dlg131.js';
+import { DLG } from './dlg131.js';
 export const LANGS = [
   { id: 'en', en: 'English', name: 'English', tag: 'en-IN' }, { id: 'hi', en: 'Hindi', name: 'हिन्दी', tag: 'hi-IN' }, { id: 'te', en: 'Telugu', name: 'తెలుగు', tag: 'te-IN' },
   { id: 'ta', en: 'Tamil', name: 'தமிழ்', tag: 'ta-IN' }, { id: 'kn', en: 'Kannada', name: 'ಕನ್ನಡ', tag: 'kn-IN' }, { id: 'ml', en: 'Malayalam', name: 'മലയാളം', tag: 'ml-IN' },
@@ -25,11 +25,11 @@ export const storySpoken = () => lang === 'en' || lang in DI;   // story lines a
 export function trLine(text) {
   const k = DI[lang];
   if (k === undefined || !text || typeof text !== 'string') return text;
-  const r = DLG[text] || DLG[text.trim()] || MENU[text.trim()];
+  const r = DLG[text] || DLG[text.trim()];   // v13.4: only what people SAY is translated - menus and messages stay English
   return r && r[k] ? r[k] : text;
 }
 // A message with {name} / {key} / {item} slots: the template and the words in the slots are translated.
-export function fmt(en, vars = {}) { return trLine(en).replace(/\{(\w+)\}/g, (_, k) => trLine(String(vars[k] ?? ''))); }
+export function fmt(en, vars = {}) { return String(en).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? '')); }   // v13.4: messages stay English
 // Speaker names in the subtitle strip: "RAVI" -> "రవి"; "RAVI (phone)" keeps the part in brackets translated too.
 export function trName(who) {
   const k = DI[lang];
@@ -47,28 +47,22 @@ export function defaultLang() {
 const EN = {
   VOICE_OK: 'Phone voice ready ✓', VOICE_MISSING: 'No voice for this language on this device, so the game stays silent. Add the voice to hear Vikram.',
   VOICE_TIP: 'Best voices: the Android app. On PC, the Edge browser has natural voices for all these languages.',
-  STORY_NOTE: 'Hindi and Telugu: the story, people, tips and menus are all in your language. Other languages: Vikram\'s reminders and the voices.',
+  STORY_NOTE: 'Menus, buttons and messages stay in English. In your language: the mission steps and Vikram\'s voice (Hindi and Telugu: also what people say).',
   'FREE ROAM OBJECTIVE': null,
 };
-export function t(en) { return trLine(en in EN ? EN[en] : en); }
+export function t(en) { return en in EN ? EN[en] : en; }   // v13.4: the player asked - every menu, button and message in English
 export function tLabel(label) { return String(label); }
-// v13.1: menus and screens in Hindi / Telugu (the action buttons keep their short English words).
-// Every text on the page is checked once; the English is kept, so switching back to English restores it.
+// v13.4: the player asked - menus and screens are always English (v13.1 had them in Hindi / Telugu). Mission steps,
+// Vikram's voice and what people say stay in the chosen language. Text an older build translated is put back.
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA']);
 export function applyLanguage() {
-  const k = DI[lang];
-  document.documentElement.lang = k === undefined ? 'en' : lang;
-  document.body.classList.toggle('lang-in', k !== undefined);
+  document.documentElement.lang = 'en';
+  document.body.classList.toggle('lang-in', DI[lang] !== undefined || ORDER.indexOf(lang) >= 0);   // native text in the mission box / subtitles
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = w.nextNode(); n; n = w.nextNode()) {
     const p = n.parentElement;
-    if (!p || SKIP.has(p.tagName) || p.closest('.hud-btn, #touch-layer, #lang-grid')) continue;
-    const en = n.__en ?? n.nodeValue, key = en.trim();
-    if (!key || !/[A-Za-z]/.test(key)) continue;
-    const r = MENU[key] || DLG[key];
-    if (!r && n.__en === undefined) continue;
-    if (n.__en === undefined) n.__en = en;
-    n.nodeValue = r && k !== undefined && r[k] ? en.replace(key, r[k]) : en;
+    if (!p || SKIP.has(p.tagName) || n.__en === undefined) continue;
+    n.nodeValue = n.__en;
   }
 }
 

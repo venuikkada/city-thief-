@@ -239,6 +239,11 @@ Cost: Unity Personal is free until your game earns about $200k (about ₹1.7 cro
   Odia work as in v13.0 (reminders and voices, story text in English); the action buttons (FIRE, AIM, JUMP ...),
   the PC key list, mission-card blurbs, challenge names and rare system messages stay in English; mission step
   texts use the short Telugu / Hindi step translations from v10.
+- **v13.4: sound effects on the website + English menus:**
+  - Guns, footsteps, cars and the music now switch on with the first tap on every phone. On iPhone they also play when the silent switch is on (before, only the voice played).
+  - The sound engine is checked again after every voice line, so the voice can no longer leave the game silent.
+  - A "Sound" switch or effects slider that was turned off in an older version is switched back on once. The switch is now called "Sound effects (guns, steps, cars)".
+  - Menus, buttons, messages and tips are always in English. Your language is used only for the mission steps, Vikram's voice and what people say to each other.
 - **v13.3: less police - at most 20 at a time, then a break:**
   Never more than 20 police at once (officers on foot, police cars that still have their crew inside, and
   the helicopter's pilot and gunner). One wave is 20: each police car brings its crew only once (no endless

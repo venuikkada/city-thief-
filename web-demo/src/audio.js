@@ -10,6 +10,7 @@
 // (duck), car horns are rare, footsteps and guns are up front.
 import { SFX_LIST } from './sfxlist.js';
 import { SYNTH, synthesize } from './synth.js';
+import { playbackSession } from './audioman.js';
 
 const MASTER = 0.95;   // v11.4: overall loudness (was 0.7)
 const MAX_SOUNDS = 24;  // v13.1: sounds at once (music and voice not counted)
@@ -198,10 +199,12 @@ export class GameAudio {
 
   // Browsers only allow sound after a tap, so this runs from the PLAY button.
   start() {
-    if (this.ctx) { this.ctx.resume(); return; }
+    if (this.ctx) { this.wake(true); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
+    playbackSession();   // v13.4: iPhone - play even with the silent switch on (like the voice does)
     const ctx = this.ctx = new AC();
+    this.wake(true);     // v13.4: some phones make the engine 'suspended' even inside the tap: switch it on now
     this.master = ctx.createGain();
     this.master.gain.value = MASTER;   // v11.4: louder overall (phone speakers); the limiter keeps it clean
     // v10.4 clear sound: first cut the deep rumble that phone speakers cannot play (it only muddied the mix
@@ -275,10 +278,16 @@ export class GameAudio {
   // ---------- v10.7: the sound never stays dead ----------
   // Phones can pause or stop a web game's sound (another app, a call, the voice engine, the app in the
   // background, headphones). Every touch and every return to the game wakes it up again.
-  wake() {
+  // v13.4: tap = inside a real tap. Until the engine has run once, every tap also plays a tiny silent sound -
+  // older iPhones only switch web sound on when a sound starts inside a tap.
+  wake(tap) {
     const c = this.ctx;
-    if (!c || c.state === 'running' || c.state === 'closed') return;
-    try { const r = c.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* fine */ }
+    if (!c || c.state === 'closed') return;
+    if (c.state !== 'running') { try { const r = c.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* fine */ } }
+    if (tap && (!this.unlocked || c.state !== 'running')) {
+      try { const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, c.sampleRate); s.connect(c.destination); s.start(0); } catch (e) { /* fine */ }
+      this.unlocked = c.state === 'running';
+    }
   }
   // The phone stopped the sound engine for good: build a new one (the decoded sounds are kept).
   rebuild() {
